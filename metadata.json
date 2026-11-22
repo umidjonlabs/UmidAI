@@ -1,0 +1,6 @@
+{
+  "name": "NEXORA AI — Personal Intelligent Assistant",
+  "description": "Complete personal artificial intelligence platform with autonomous agents, semantic memory, document intelligence, coding assistant, and real-time reasoning.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

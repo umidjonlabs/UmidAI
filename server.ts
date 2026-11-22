@@ -1,0 +1,1227 @@
+import 'dotenv/config';
+import express from 'express';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { ThinkingLevel } from '@google/genai';
+import { db } from './server/db.js';
+import {
+  ai,
+  buildSystemPrompt,
+  DEFAULT_MODEL,
+  FAST_MODEL,
+  formatAIError,
+  resolveModelAndThinking,
+  generateConversationTitle,
+  extractAndSaveMemories,
+  expandQueryForWorldDatabases,
+  generateContentWithRetry,
+  generateImageArtwork,
+  isImageGenerationIntent,
+  isRateLimitOrTransient,
+  sleep,
+  tryEvaluateDeterministicMath,
+  Tools,
+} from './server/ai.js';
+import { executeGlobalSearch, needsLiveWorldSearch, shouldSkipWorldSearchForDirectPrompt } from './server/global_search.js';
+import { SPECIALIZED_AGENTS } from './server/agents.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const app = express();
+const PORT = 3000;
+
+app.use(express.json({ limit: '25mb' }));
+app.use(express.urlencoded({ extended: true, limit: '25mb' }));
+
+// Helper to get active user ID (defaults to root admin session)
+function getUserId(req: express.Request): string {
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.substring(7);
+    const session = db.getRawData().authentication_sessions.find((s) => s.session_token === token);
+    if (session) return session.user_id;
+  }
+  return 'usr_nexora_admin';
+}
+
+// ----------------------------------------------------
+// 1. AUTHENTICATION API
+// ----------------------------------------------------
+app.post('/api/users/register', (req, res) => {
+  const { email, username, password } = req.body;
+  if (!email || !username) {
+    return res.status(400).json({ error: 'Email and username are required' });
+  }
+
+  const existing = db.getRawData().users.find((u) => u.email === email || u.username === username);
+  if (existing) {
+    return res.status(400).json({ error: 'User with this email or username already exists' });
+  }
+
+  const id = `usr_${Date.now()}`;
+  const now = new Date().toISOString();
+  const newUser = {
+    id,
+    email,
+    username,
+    password_hash: `hash_${password}`,
+    role: 'user',
+    created_at: now,
+    updated_at: now,
+  };
+  db.getRawData().users.push(newUser);
+
+  db.getRawData().user_profiles.push({
+    id: `prof_${id}`,
+    user_id: id,
+    display_name: username,
+    bio: 'UmidjonAi Member',
+    avatar_url: `https://api.dicebear.com/7.x/bottts/svg?seed=${username}`,
+    preferences: {},
+    created_at: now,
+  });
+
+  const sessionToken = `nexora_token_${Date.now()}_${Math.random().toString(36).substring(2)}`;
+  db.getRawData().authentication_sessions.push({
+    id: `sess_${Date.now()}`,
+    user_id: id,
+    session_token: sessionToken,
+    ip_address: req.ip || '127.0.0.1',
+    expires_at: new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString(),
+    created_at: now,
+  });
+
+  db.save();
+  res.json({ success: true, token: sessionToken, user: newUser });
+});
+
+app.post('/api/users/login', (req, res) => {
+  const { email, password } = req.body;
+  const user = db.getRawData().users.find((u) => u.email === email);
+  if (!user) {
+    return res.status(401).json({ error: 'Invalid credentials' });
+  }
+
+  const sessionToken = `nexora_token_${Date.now()}_${Math.random().toString(36).substring(2)}`;
+  db.getRawData().authentication_sessions.push({
+    id: `sess_${Date.now()}`,
+    user_id: user.id,
+    session_token: sessionToken,
+    ip_address: req.ip || '127.0.0.1',
+    expires_at: new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString(),
+    created_at: new Date().toISOString(),
+  });
+  db.save();
+
+  const profile = db.getRawData().user_profiles.find((p) => p.user_id === user.id);
+  res.json({
+    success: true,
+    token: sessionToken,
+    user: {
+      id: user.id,
+      email: user.email,
+      username: user.username,
+      role: user.role,
+      profile,
+    },
+  });
+});
+
+app.get('/api/users/me', (req, res) => {
+  const userId = getUserId(req);
+  const user = db.getRawData().users.find((u) => u.id === userId) || db.getRawData().users[0];
+  const profile = db.getRawData().user_profiles.find((p) => p.user_id === user.id);
+  const settings = db.getUserSettings(user.id);
+  res.json({ user, profile, settings });
+});
+
+app.post('/api/users/logout', (req, res) => {
+  res.json({ success: true });
+});
+
+// ----------------------------------------------------
+// 2. CONVERSATION API
+// ----------------------------------------------------
+app.get('/api/conversations', (req, res) => {
+  const userId = getUserId(req);
+  const convs = db.getConversations(userId);
+  res.json(convs);
+});
+
+app.post('/api/conversations', (req, res) => {
+  const userId = getUserId(req);
+  const { title, model } = req.body;
+  const conv = db.createConversation(userId, title || 'New Conversation', model || DEFAULT_MODEL);
+  res.json(conv);
+});
+
+app.get('/api/conversations/:id', (req, res) => {
+  const conv = db.getConversation(req.params.id);
+  if (!conv) return res.status(404).json({ error: 'Conversation not found' });
+  const messages = db.getMessages(conv.id);
+  res.json({ ...conv, messages });
+});
+
+app.patch('/api/conversations/:id', (req, res) => {
+  const updated = db.updateConversation(req.params.id, req.body);
+  if (!updated) return res.status(404).json({ error: 'Conversation not found' });
+  res.json(updated);
+});
+
+app.post('/api/conversations/:id/fork', (req, res) => {
+  const userId = getUserId(req);
+  const { upToMessageId } = req.body || {};
+  const forked = db.forkConversation(userId, req.params.id, upToMessageId);
+  if (!forked) return res.status(404).json({ error: 'Conversation not found' });
+  res.json(forked);
+});
+
+app.delete('/api/conversations/:id', (req, res) => {
+  db.deleteConversation(req.params.id);
+  res.json({ success: true });
+});
+
+// ----------------------------------------------------
+// 3. MESSAGES API
+// ----------------------------------------------------
+app.get('/api/messages/:conversation_id', (req, res) => {
+  const messages = db.getMessages(req.params.conversation_id);
+  res.json(messages);
+});
+
+app.post('/api/messages', (req, res) => {
+  const { conversation_id, role, content, reasoning, tool_calls, tokens } = req.body;
+  if (!conversation_id || !content) {
+    return res.status(400).json({ error: 'conversation_id and content are required' });
+  }
+  const msg = db.addMessage({ conversation_id, role, content, reasoning, tool_calls, tokens });
+  res.json(msg);
+});
+
+// ----------------------------------------------------
+// 4. REAL-TIME AI CHAT STREAMING (SSE)
+// ----------------------------------------------------
+app.post('/api/chat/stream', async (req, res) => {
+  const userId = getUserId(req);
+  const {
+    conversation_id,
+    message,
+    model: requestedModel,
+    reasoningMode = 'fast',
+    useRAG = true,
+    useWebSearch = false,
+    canvasMode = false,
+    imageMode = false,
+    aspectRatio = '1:1',
+    agentId = 'research',
+    fileAttachment,
+    imageAttachments,
+    customInstructions,
+    ephemeral = false,
+    ephemeralHistory = [],
+  } = req.body;
+
+  if ((!ephemeral && !conversation_id) || (!message && (!imageAttachments || imageAttachments.length === 0) && !fileAttachment)) {
+    return res.status(400).json({ error: 'conversation_id and message are required' });
+  }
+
+  const hasPdfAttachment = Array.isArray(imageAttachments) && imageAttachments.some((att: any) => att?.mimeType === 'application/pdf');
+  const defaultAttachmentPrompt = hasPdfAttachment
+    ? 'Analyze and summarize the attached document(s) in detail.'
+    : 'Analyze the attached image(s) in detail.';
+  const normalizedMessage = (message || '').trim() || defaultAttachmentPrompt;
+  const storedAttachments = Array.isArray(imageAttachments)
+    ? imageAttachments.map((img: any) => {
+        const mime = img.mimeType || 'image/png';
+        const isImage = mime.startsWith('image/');
+        return {
+          name: img.name || (isImage ? 'image' : 'document.pdf'),
+          mimeType: mime,
+          size: img.size,
+          previewUrl: isImage ? img.previewUrl || (img.data ? `data:${mime};base64,${img.data}` : undefined) : undefined,
+        };
+      })
+    : undefined;
+
+  const userDisplayContent = fileAttachment
+    ? `${normalizedMessage}\n\n📎 *Attached file:* \`${fileAttachment.name}\``
+    : normalizedMessage;
+
+  // Persist User Message unless Temporary / Ephemeral Chat
+  const userMsg = ephemeral
+    ? {
+        id: `msg_tmp_u_${Date.now()}`,
+        conversation_id: conversation_id || 'temp',
+        role: 'user' as const,
+        content: userDisplayContent,
+        attachments: storedAttachments,
+        created_at: new Date().toISOString(),
+      }
+    : db.addMessage({
+        conversation_id,
+        role: 'user',
+        content: userDisplayContent,
+        attachments: storedAttachments,
+      });
+
+  // Set SSE Headers
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders?.();
+
+  const sendEvent = (event: string, data: any) => {
+    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+
+  try {
+    if (!process.env.GEMINI_API_KEY) {
+      sendEvent('error', {
+        message: 'GEMINI_API_KEY is not configured. Please add it in Settings > Secrets.',
+      });
+      res.end();
+      return;
+    }
+
+    const { model: activeModel, thinkingLevel } = resolveModelAndThinking(reasoningMode, requestedModel);
+    const requestStart = Date.now();
+    let firstAnswerTokenAt: number | null = null;
+
+    // 0. Image Generation Mode (explicit toggle, /image command, or automatic visual creation prompt)
+    const shouldGenerateImage =
+      Boolean(imageMode) ||
+      /^\/image\b/i.test(normalizedMessage) ||
+      (!fileAttachment && isImageGenerationIntent(normalizedMessage));
+
+    if (shouldGenerateImage) {
+      sendEvent('status', { message: 'Creating image...' });
+      const validRatio = ['1:1', '16:9', '4:3', '9:16'].includes(aspectRatio)
+        ? (aspectRatio as '1:1' | '16:9' | '4:3' | '9:16')
+        : '1:1';
+      const artwork = await generateImageArtwork(
+        normalizedMessage,
+        validRatio,
+        Array.isArray(imageAttachments) ? imageAttachments : undefined
+      );
+      const replyContent = `\`\`\`generated-image\n${JSON.stringify(artwork)}\n\`\`\``;
+      sendEvent('token', { token: replyContent });
+
+      const tokensEst = Math.ceil(replyContent.length / 4);
+      if (!ephemeral) {
+        db.recordUsage(userId, Math.ceil(normalizedMessage.length / 4), tokensEst);
+      }
+
+      const assistantMsg = ephemeral
+        ? {
+            id: `msg_tmp_a_${Date.now()}`,
+            conversation_id: conversation_id || 'temp',
+            role: 'assistant' as const,
+            content: replyContent,
+            model: activeModel,
+            tokens: tokensEst,
+            created_at: new Date().toISOString(),
+          }
+        : db.addMessage({
+            conversation_id,
+            role: 'assistant',
+            content: replyContent,
+            model: activeModel,
+            tokens: tokensEst,
+          });
+
+      if (!ephemeral) {
+        const historyNow = db.getMessages(conversation_id);
+        const conv = db.getConversation(conversation_id);
+        if (conv && historyNow.length <= 2) {
+          const generatedTitle = await generateConversationTitle(normalizedMessage);
+          if (generatedTitle) {
+            db.updateConversation(conversation_id, { title: generatedTitle });
+            sendEvent('title', { conversation_id, title: generatedTitle });
+          }
+        }
+      }
+
+      sendEvent('done', {
+        userMessageId: userMsg.id,
+        assistantMessage: assistantMsg,
+        tokens: tokensEst,
+        model: activeModel,
+      });
+      res.end();
+      return;
+    }
+
+    let retrievedContext = '';
+    const toolsUsed: any[] = [];
+    const activeCitations: any[] = [];
+    const seenUrls = new Set<string>();
+
+    const pushCitation = (cit: any) => {
+      if (!cit?.url || seenUrls.has(cit.url)) return;
+      seenUrls.add(cit.url);
+      activeCitations.push(cit);
+    };
+
+    // 1. Ingest In-Chat Text File Attachment if provided
+    if (fileAttachment && fileAttachment.content) {
+      sendEvent('status', { message: `Reading ${fileAttachment.name}...` });
+      try {
+        if (!ephemeral) {
+          db.addDocument(
+            userId,
+            fileAttachment.name || 'User Attachment',
+            fileAttachment.content,
+            {
+              type: fileAttachment.name?.endsWith('.csv')
+                ? 'csv'
+                : fileAttachment.name?.endsWith('.json')
+                ? 'json'
+                : 'text',
+            }
+          );
+        }
+        retrievedContext += `\n### USER ATTACHED FILE (${fileAttachment.name}):\n\`\`\`\n${fileAttachment.content.slice(0, 12000)}\n\`\`\`\n`;
+        toolsUsed.push({
+          tool: 'file_attachment_ingest',
+          detail: `Parsed ${fileAttachment.name} (${fileAttachment.content.length} chars)`,
+        });
+        sendEvent('tool_call', { tool: `File: ${fileAttachment.name}`, count: 1 });
+      } catch (attachErr) {
+        console.error('Failed to index attached file', attachErr);
+      }
+    }
+
+    // 2. RAG Context Retrieval if enabled (skip on pure math / greetings)
+    const isDirectNonSearchPrompt = shouldSkipWorldSearchForDirectPrompt(normalizedMessage);
+    const liveSearchNeeded = needsLiveWorldSearch(normalizedMessage);
+    if (useRAG && !isDirectNonSearchPrompt) {
+      const chunks = db.searchDocumentChunks(normalizedMessage, 3);
+      if (chunks.length > 0) {
+        retrievedContext +=
+          `\n### RETRIEVED KNOWLEDGE BASE CONTEXT:\n` +
+          chunks.map((c) => `[Doc: ${c.doc_title}] ${c.content}`).join('\n');
+        toolsUsed.push({
+          tool: 'knowledge_retriever',
+          detail: `Retrieved ${chunks.length} chunks from Knowledge Base`,
+        });
+        sendEvent('tool_call', { tool: 'Knowledge Base', count: chunks.length });
+      }
+    }
+
+    // 2b. Exact deterministic math verification if user asks an arithmetic expression
+    const exactMath = tryEvaluateDeterministicMath(normalizedMessage);
+    if (exactMath) {
+      retrievedContext += `\n### VERIFIED EXACT COMPUTATION:\n${exactMath}\n`;
+    }
+
+    // 3. Global Academic, Economic, Medical & Worldwide Databases Search (live queries only + strict 1250ms budget)
+    if (useWebSearch && !isDirectNonSearchPrompt && liveSearchNeeded) {
+      sendEvent('status', { message: 'Searching...' });
+      const userLang = db.getUserSettings(userId).language;
+      const searchRes = await Promise.race([
+        (async () => {
+          const englishQuery = await expandQueryForWorldDatabases(normalizedMessage);
+          return executeGlobalSearch(normalizedMessage, userLang, undefined, englishQuery);
+        })(),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 1250)),
+      ]);
+      if (searchRes && searchRes.citations.length > 0) {
+        searchRes.citations.slice(0, 4).forEach(pushCitation);
+        retrievedContext += searchRes.formattedContext;
+        toolsUsed.push({
+          tool: 'global_web_search',
+          detail: `Retrieved ${searchRes.totalFound} verified records (${searchRes.sourcesQueried.join(', ')})`,
+        });
+        if (!ephemeral) {
+          db.recordSearchHistory(userId, normalizedMessage, searchRes.sourcesQueried, searchRes.totalFound);
+        }
+        sendEvent('citations', { citations: activeCitations });
+      }
+    }
+
+    // 4. System Instruction with Agent Persona, Canvas Mode & Custom Directives
+    let systemInstruction = buildSystemPrompt(userId, activeModel, agentId, canvasMode);
+    if (customInstructions?.trim()) {
+      systemInstruction = `### USER SESSION DIRECTIVES:\n${customInstructions.trim()}\n\n` + systemInstruction;
+    }
+    if (retrievedContext) {
+      systemInstruction += `\n${retrievedContext}`;
+    }
+
+    // 5. Build Multi-Turn Contents + Multimodal Vision/PDF Parts on Latest User Turn
+    const history = ephemeral
+      ? [
+          ...(Array.isArray(ephemeralHistory) ? ephemeralHistory : [])
+            .filter((m: any) => m && typeof m.content === 'string')
+            .slice(-11)
+            .map((m: any) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content })),
+          { role: 'user', content: userDisplayContent },
+        ]
+      : db.getMessages(conversation_id).slice(-12);
+    const contents = history.map((m, idx) => {
+      const isLatestUser = idx === history.length - 1 && m.role === 'user';
+      const parts: any[] = [{ text: m.content }];
+
+      if (isLatestUser && Array.isArray(imageAttachments) && imageAttachments.length > 0) {
+        for (const img of imageAttachments) {
+          if (img?.data) {
+            parts.push({
+              inlineData: {
+                mimeType: img.mimeType || 'image/png',
+                data: img.data,
+              },
+            });
+          }
+        }
+      }
+
+      return {
+        role: m.role === 'assistant' ? 'model' : 'user',
+        parts,
+      };
+    });
+
+    sendEvent('status', {
+      message:
+        thinkingLevel === ThinkingLevel.HIGH
+          ? 'Thinking deeply...'
+          : useWebSearch
+          ? 'Synthesizing live web & knowledge...'
+          : 'Generating response...',
+    });
+
+    // 6. Stream from Gemini 4 with ThinkingConfig, Google Search Grounding & automatic transient fallback
+    let modelUsed = activeModel;
+    let clientClosed = false;
+    let activeAbortController: AbortController | null = null;
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        clientClosed = true;
+        activeAbortController?.abort();
+      }
+    });
+
+    const hasUrlsInMessage = /https?:\/\/[^\s]+/i.test(normalizedMessage);
+    const shouldUseGoogleGrounding =
+      (hasUrlsInMessage || (Boolean(useWebSearch) && liveSearchNeeded && reasoningMode !== 'fast' && reasoningMode !== 'lite')) &&
+      !isDirectNonSearchPrompt &&
+      (!imageAttachments || imageAttachments.length === 0);
+
+    const makeStreamConfig = (level: ThinkingLevel, abortSignal: AbortSignal, enableGoogleGrounding: boolean) => {
+      const enabledTools: any[] = [];
+      if (enableGoogleGrounding) {
+        enabledTools.push({ googleSearch: {} });
+        if (hasUrlsInMessage) {
+          enabledTools.push({ urlContext: {} });
+        }
+      }
+      return {
+        systemInstruction,
+        abortSignal,
+        thinkingConfig: {
+          thinkingLevel: level,
+          ...(level === ThinkingLevel.HIGH ? { includeThoughts: true } : {}),
+        },
+        ...(enabledTools.length > 0 ? { tools: enabledTools } : {}),
+      };
+    };
+
+    let fullAssistantReply = '';
+    let fullReasoning = '';
+
+    const consumeStream = async (
+      targetModel: string,
+      targetLevel: ThinkingLevel,
+      enableGoogleGrounding: boolean,
+      timeoutMs = 9500
+    ) => {
+      const controller = new AbortController();
+      activeAbortController = controller;
+      let gotAnyChunk = false;
+      let timedOut = false;
+      const timeoutHandle = setTimeout(() => {
+        if (!gotAnyChunk) {
+          timedOut = true;
+          controller.abort(new Error('Upstream AI request timed out (503)'));
+        }
+      }, timeoutMs);
+
+      try {
+        const stream = await ai.models.generateContentStream({
+          model: targetModel,
+          contents,
+          config: makeStreamConfig(targetLevel, controller.signal, enableGoogleGrounding),
+        });
+
+        for await (const chunk of stream) {
+          if (!gotAnyChunk) {
+            gotAnyChunk = true;
+            clearTimeout(timeoutHandle);
+          }
+          if (clientClosed) break;
+
+          const candidates = (chunk as any).candidates;
+          const parts = candidates?.[0]?.content?.parts;
+
+          if (Array.isArray(parts) && parts.length > 0) {
+            for (const part of parts) {
+              if (part.thought && part.text) {
+                fullReasoning += part.text;
+                sendEvent('reasoning_delta', { delta: part.text });
+              } else if (part.text) {
+                if (firstAnswerTokenAt === null) {
+                  firstAnswerTokenAt = Date.now();
+                }
+                fullAssistantReply += part.text;
+                sendEvent('token', { token: part.text });
+              }
+            }
+          } else if (chunk.text) {
+            if (firstAnswerTokenAt === null) {
+              firstAnswerTokenAt = Date.now();
+            }
+            fullAssistantReply += chunk.text;
+            sendEvent('token', { token: chunk.text });
+          }
+
+          // Capture native Google Search grounding chunks if present (cap total citations cleanly)
+          const groundingChunks = candidates?.[0]?.groundingMetadata?.groundingChunks;
+          if (Array.isArray(groundingChunks) && groundingChunks.length > 0 && activeCitations.length < 5) {
+            let addedGoogle = false;
+            for (const gc of groundingChunks) {
+              if (activeCitations.length >= 5) break;
+              if (gc?.web?.uri) {
+                const before = activeCitations.length;
+                pushCitation({
+                  source: 'Google Search',
+                  title: gc.web.title || gc.web.uri,
+                  snippet: 'Verified web source',
+                  url: gc.web.uri,
+                });
+                if (activeCitations.length > before) addedGoogle = true;
+              }
+            }
+            if (addedGoogle) {
+              sendEvent('citations', { citations: activeCitations });
+            }
+          }
+        }
+      } catch (err: any) {
+        if (timedOut) {
+          throw new Error('Upstream AI request timed out (503)');
+        }
+        throw err;
+      } finally {
+        clearTimeout(timeoutHandle);
+      }
+    };
+
+    try {
+      const stage1Timeout =
+        activeModel === FAST_MODEL && !shouldUseGoogleGrounding
+          ? 8500
+          : shouldUseGoogleGrounding
+          ? 4200
+          : 2800;
+      await consumeStream(activeModel, thinkingLevel, shouldUseGoogleGrounding, stage1Timeout);
+    } catch (streamErr: any) {
+      if (clientClosed) {
+        res.end();
+        return;
+      }
+      if ((isRateLimitOrTransient(streamErr) || shouldUseGoogleGrounding) && fullAssistantReply.length === 0) {
+        // Stage 2: Fast failover to FAST_MODEL
+        modelUsed = FAST_MODEL;
+        const alreadyFastNoTools = activeModel === FAST_MODEL && !shouldUseGoogleGrounding;
+        sendEvent('status', { message: `Retrying automatically (${FAST_MODEL})...` });
+        await sleep(alreadyFastNoTools ? 250 : 80);
+        if (clientClosed) {
+          res.end();
+          return;
+        }
+        try {
+          await consumeStream(FAST_MODEL, ThinkingLevel.MINIMAL, false, 9500);
+        } catch (err2: any) {
+          if (clientClosed) {
+            res.end();
+            return;
+          }
+          if (isRateLimitOrTransient(err2) && fullAssistantReply.length === 0) {
+            // Stage 3: Quick retry on FAST_MODEL
+            modelUsed = FAST_MODEL;
+            sendEvent('status', { message: 'Retrying briefly...' });
+            await sleep(350);
+            if (clientClosed) {
+              res.end();
+              return;
+            }
+            await consumeStream(FAST_MODEL, ThinkingLevel.MINIMAL, false, 11000);
+          } else {
+            throw err2;
+          }
+        }
+      } else {
+        throw streamErr;
+      }
+    }
+
+    const thinkingTimeMs = firstAnswerTokenAt ? Math.max(200, firstAnswerTokenAt - requestStart) : undefined;
+
+    // 7. Record usage & persist Assistant Message (skip when ephemeral)
+    const promptTokensEstimate = Math.ceil((normalizedMessage.length + systemInstruction.length) / 4);
+    const candidateTokensEstimate = Math.ceil(fullAssistantReply.length / 4);
+    if (!ephemeral) {
+      db.recordUsage(userId, promptTokensEstimate, candidateTokensEstimate);
+    }
+
+    const assistantMsg = ephemeral
+      ? {
+          id: `msg_tmp_a_${Date.now()}`,
+          conversation_id: conversation_id || 'temp',
+          role: 'assistant' as const,
+          content: fullAssistantReply,
+          reasoning: fullReasoning.trim() || undefined,
+          thinkingTimeMs,
+          tool_calls: toolsUsed,
+          citations: activeCitations,
+          model: modelUsed,
+          tokens: candidateTokensEstimate,
+          created_at: new Date().toISOString(),
+        }
+      : db.addMessage({
+          conversation_id,
+          role: 'assistant',
+          content: fullAssistantReply,
+          reasoning: fullReasoning.trim() || undefined,
+          thinkingTimeMs,
+          tool_calls: toolsUsed,
+          citations: activeCitations,
+          model: modelUsed,
+          tokens: candidateTokensEstimate,
+        });
+
+    // 8. Non-blocking Smart Auto-Title (first exchange)
+    if (!ephemeral) {
+      const conv = db.getConversation(conversation_id);
+      const shouldAutoTitle = conv && history.length <= 2;
+
+      if (shouldAutoTitle) {
+        const generatedTitle = await generateConversationTitle(normalizedMessage);
+        if (generatedTitle && conv) {
+          db.updateConversation(conversation_id, { title: generatedTitle });
+          sendEvent('title', { conversation_id, title: generatedTitle });
+        }
+      }
+
+      // 9. Background memory extraction (non-blocking)
+      void extractAndSaveMemories(userId, normalizedMessage, fullAssistantReply);
+    }
+
+    sendEvent('done', {
+      userMessageId: userMsg.id,
+      assistantMessage: assistantMsg,
+      tokens: candidateTokensEstimate,
+      thinkingTimeMs,
+      model: modelUsed,
+    });
+    res.end();
+  } catch (err: any) {
+    console.error('Chat stream error:', err);
+    sendEvent('error', { message: formatAIError(err) });
+    res.end();
+  }
+});
+
+// ----------------------------------------------------
+// 4b. CANVAS AI REFINE ENDPOINT (ChatGPT Canvas Edit)
+// ----------------------------------------------------
+app.post('/api/canvas/refine', async (req, res) => {
+  const { code, language, instruction } = req.body;
+  if (!code || !instruction) {
+    return res.status(400).json({ error: 'code and instruction are required' });
+  }
+
+  try {
+    const prompt = `You are the UmidjonAi Canvas Editor. Apply the user's requested edit cleanly to the provided ${language || 'code'} artifact.
+Return ONLY the updated raw ${language || 'code'} content — no markdown code fences, no commentary before or after.
+
+USER EDIT REQUEST:
+${instruction}
+
+CURRENT CONTENT:
+${code}`;
+
+    const aiRes = await generateContentWithRetry({
+      model: DEFAULT_MODEL,
+      contents: prompt,
+      config: { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } },
+      fallbackModel: FAST_MODEL,
+    });
+
+    let updated = (aiRes.text || '').trim();
+    // Strip accidental markdown fences if model emitted them
+    const fenceMatch = updated.match(/^```[a-zA-Z0-9_-]*\n([\s\S]*?)```$/);
+    if (fenceMatch) {
+      updated = fenceMatch[1].trim();
+    }
+
+    res.json({ updatedCode: updated || code });
+  } catch (err: any) {
+    res.status(500).json({ error: formatAIError(err) || 'Canvas refinement failed' });
+  }
+});
+
+// ----------------------------------------------------
+// 4c. IMAGE ARTWORK GENERATION ENDPOINT
+// ----------------------------------------------------
+app.post('/api/images/generate', async (req, res) => {
+  const userId = getUserId(req);
+  const { prompt, aspectRatio = '1:1' } = req.body;
+  if (!prompt || !String(prompt).trim()) {
+    return res.status(400).json({ error: 'prompt is required' });
+  }
+
+  try {
+    const validRatio = ['1:1', '16:9', '4:3', '9:16'].includes(aspectRatio)
+      ? (aspectRatio as '1:1' | '16:9' | '4:3' | '9:16')
+      : '1:1';
+    const artwork = await generateImageArtwork(String(prompt).trim(), validRatio);
+    db.recordUsage(userId, Math.ceil(String(prompt).length / 4), Math.ceil(artwork.svg.length / 4));
+    res.json(artwork);
+  } catch (err: any) {
+    console.error('Image generation error:', err);
+    res.status(500).json({ error: formatAIError(err) });
+  }
+});
+
+// ----------------------------------------------------
+// 5. LONG-TERM MEMORIES API
+// ----------------------------------------------------
+app.get('/api/memories', (req, res) => {
+  const userId = getUserId(req);
+  res.json(db.getMemories(userId));
+});
+
+app.post('/api/memories', (req, res) => {
+  const userId = getUserId(req);
+  const { category, content, importance } = req.body;
+  if (!content) return res.status(400).json({ error: 'Content is required' });
+  const mem = db.addMemory(userId, category || 'fact', content, importance || 3);
+  res.json(mem);
+});
+
+app.patch('/api/memories/:id', (req, res) => {
+  const updated = db.updateMemory(req.params.id, req.body);
+  if (!updated) return res.status(404).json({ error: 'Memory not found' });
+  res.json(updated);
+});
+
+app.delete('/api/memories/:id', (req, res) => {
+  db.deleteMemory(req.params.id);
+  res.json({ success: true });
+});
+
+app.post('/api/memories/search', (req, res) => {
+  const userId = getUserId(req);
+  const { query, topK } = req.body;
+  const results = db.searchMemories(userId, query || '', topK || 5);
+  res.json(results);
+});
+
+// ----------------------------------------------------
+// 6. KNOWLEDGE BASE & DOCUMENT INTELLIGENCE
+// ----------------------------------------------------
+app.get('/api/documents', (req, res) => {
+  const userId = getUserId(req);
+  const docs = db.getDocuments(userId);
+  res.json(docs);
+});
+
+app.post('/api/documents/upload', (req, res) => {
+  const userId = getUserId(req);
+  const { title, content, meta_data } = req.body;
+  if (!title || !content) {
+    return res.status(400).json({ error: 'Title and content are required' });
+  }
+  const doc = db.addDocument(userId, title, content, meta_data || {});
+  res.json(doc);
+});
+
+app.delete('/api/documents/:id', (req, res) => {
+  db.deleteDocument(req.params.id);
+  res.json({ success: true });
+});
+
+app.post('/api/documents/rag-search', (req, res) => {
+  const { query, topK } = req.body;
+  const chunks = db.searchDocumentChunks(query || '', topK || 4);
+  res.json(chunks);
+});
+
+// ----------------------------------------------------
+// 6b. GLOBAL INTERNET & ACADEMIC KNOWLEDGE RETRIEVAL
+// ----------------------------------------------------
+app.post('/api/knowledge/search', async (req, res) => {
+  const userId = getUserId(req);
+  const { query, lang, sources } = req.body;
+  if (!query) return res.status(400).json({ error: 'Query is required' });
+
+  try {
+    const effectiveLang = lang || db.getUserSettings(userId).language;
+    const englishQuery = await expandQueryForWorldDatabases(query);
+    const result = await executeGlobalSearch(query, effectiveLang, sources, englishQuery);
+    db.recordSearchHistory(userId, query, result.sourcesQueried, result.totalFound);
+    db.recordAuditLog(userId, 'GLOBAL_SEARCH', query, req.ip);
+    res.json(result);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Search execution failed' });
+  }
+});
+
+app.get('/api/knowledge/sources', (req, res) => {
+  res.json(db.getKnowledgeSources());
+});
+
+app.get('/api/knowledge/history', (req, res) => {
+  const userId = getUserId(req);
+  res.json(db.getSearchHistory(userId));
+});
+
+app.get('/api/agents', (req, res) => {
+  res.json(Object.values(SPECIALIZED_AGENTS));
+});
+
+app.get('/api/audit/logs', (req, res) => {
+  const userId = getUserId(req);
+  res.json(db.getAuditLogs(userId));
+});
+
+app.patch('/api/messages/:id', (req, res) => {
+  const { content } = req.body;
+  const msg = db.getRawData().messages.find((m) => m.id === req.params.id);
+  if (!msg) return res.status(404).json({ error: 'Message not found' });
+  if (content !== undefined) msg.content = content;
+  db.save();
+  res.json(msg);
+});
+
+app.delete('/api/messages/:id', (req, res) => {
+  db.getRawData().messages = db.getRawData().messages.filter((m) => m.id !== req.params.id);
+  db.save();
+  res.json({ success: true });
+});
+
+// ----------------------------------------------------
+// 7. AUTONOMOUS AI AGENT API
+// ----------------------------------------------------
+app.get('/api/agent/tasks', (req, res) => {
+  const userId = getUserId(req);
+  res.json(db.getTasks(userId));
+});
+
+app.get('/api/agent/tasks/:id', (req, res) => {
+  const task = db.getTask(req.params.id);
+  if (!task) return res.status(404).json({ error: 'Task not found' });
+  const logs = db.getExecutionLogs(task.id);
+  res.json({ task, logs });
+});
+
+app.post('/api/agent/create-and-run', async (req, res) => {
+  const userId = getUserId(req);
+  const { goal, agentId = 'research' } = req.body;
+  if (!goal) return res.status(400).json({ error: 'Goal is required' });
+
+  const agent = SPECIALIZED_AGENTS[agentId] || SPECIALIZED_AGENTS['research'];
+  const userLang = db.getUserSettings(userId).language || 'en';
+
+  try {
+    // 1. Plan Subtasks using Gemini aligned with selected Specialist Agent & User Language
+    const planPrompt = `You are the UmidjonAi Autonomous Agent Orchestrator acting as "${agent.name}" (${agent.category}).
+Specialist Guidance: ${agent.systemPrompt}
+Preferred Tools for this specialist: ${agent.recommendedTools.join(', ')}
+
+Decompose this goal into 3 to 4 sequential actionable subtasks. Write each step "action" in the same language as the Goal (or UI locale: ${userLang}).
+Available tools:
+- "knowledge_retriever" (search internal uploaded documents)
+- "calculator" (arithmetic & math expressions)
+- "memory_search" (user preferences & facts)
+- "web_search" (25 worldwide open databases: Wikipedia, Wikidata, OpenAlex, arXiv, Crossref, PubMed, ClinicalTrials, DOAJ, World Bank, Country Registry, Open-Meteo, OpenStreetMap, Open Library, Internet Archive, GitHub, StackOverflow, NPM, PyPI, NASA, Hacker News, GBIF, CBU.uz FX, FX/Crypto, Dictionary, AlQuran Cloud)
+- "code_sandbox" (run JS/TS/SQL snippets)
+- "ai_reasoner" (synthesis & structural reasoning)
+
+Goal: "${goal}"
+
+Output ONLY a JSON array:
+[
+  {"step": 1, "action": "Concise step description", "tool": "tool_name", "input": "tool input query or expression"}
+]`;
+
+    const planRes = await generateContentWithRetry({
+      model: DEFAULT_MODEL,
+      contents: planPrompt,
+      config: {
+        responseMimeType: 'application/json',
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      },
+      fallbackModel: FAST_MODEL,
+    });
+
+    let planItems: any[] = [];
+    try {
+      planItems = JSON.parse(planRes.text || '[]');
+      if (!Array.isArray(planItems) || planItems.length === 0) throw new Error('Empty plan');
+    } catch {
+      planItems = [
+        { step: 1, action: 'Retrieve user context & documents', tool: 'memory_search', input: goal },
+        { step: 2, action: 'Query worldwide open knowledge databases', tool: 'web_search', input: goal },
+        { step: 3, action: 'Synthesize verified plan', tool: 'ai_reasoner', input: goal },
+      ];
+    }
+
+    const taskPlan = planItems.map((item: any, idx: number) => ({
+      step: idx + 1,
+      action: item.action || `Execute phase ${idx + 1}`,
+      tool: item.tool || 'ai_reasoner',
+      status: 'pending' as 'pending' | 'running' | 'completed' | 'failed',
+      detail: item.input || goal,
+    }));
+
+    const task = db.createTask(userId, `[${agent.name}] ${goal}`, taskPlan);
+    db.updateTask(task.id, { status: 'running' });
+
+    const executedLogs = [];
+    for (const step of taskPlan) {
+      step.status = 'running';
+      let toolOutput: any = null;
+
+      try {
+        if (step.tool === 'calculator') {
+          toolOutput = await Tools.calculator(step.detail || '0');
+        } else if (step.tool === 'knowledge_retriever') {
+          toolOutput = await Tools.knowledge_retriever(step.detail || goal);
+        } else if (step.tool === 'memory_search') {
+          toolOutput = await Tools.memory_search(userId, step.detail || goal);
+        } else if (step.tool === 'web_search') {
+          toolOutput = await Tools.web_search(step.detail || goal, userLang);
+        } else if (step.tool === 'code_sandbox') {
+          toolOutput = await Tools.code_sandbox('javascript', step.detail || 'console.log("OK");');
+        } else {
+          toolOutput = { result: `Analytical pass completed for: ${step.action}` };
+        }
+
+        step.status = 'completed';
+        const log = db.addExecutionLog({
+          task_id: task.id,
+          step_number: step.step,
+          action: step.tool,
+          input_data: { input: step.detail },
+          output_data: toolOutput,
+          status: 'success',
+        });
+        executedLogs.push(log);
+      } catch (err: any) {
+        step.status = 'failed';
+        const errLog = db.addExecutionLog({
+          task_id: task.id,
+          step_number: step.step,
+          action: step.tool,
+          input_data: { input: step.detail },
+          output_data: { error: err.message },
+          status: 'error',
+        });
+        executedLogs.push(errLog);
+      }
+    }
+
+    // Synthesize final executive intelligence report with Gemini
+    let finalReport = '';
+    const synthesisPrompt = `You are "${agent.name}" (${agent.category}) on UmidjonAi.
+${agent.systemPrompt}
+
+User Goal: "${goal}"
+UI Locale: ${userLang}
+
+Executed Subtasks & Live Tool Outputs:
+${executedLogs.map((l) => `Step ${l.step_number} [${l.action}]: ${JSON.stringify(l.output_data).slice(0, 2200)}`).join('\n\n')}
+
+Respond in the exact language and script of the User Goal (Uzbek Latin, Uzbek Cyrillic, Russian, or English).
+Synthesize an executive intelligence report in clean Markdown:
+1. Executive Verdict & Key Findings
+2. Grounded Evidence & Quantitative Data (include markdown links [Source](url) where provided in tool outputs)
+3. Deep Technical / Domain Analysis
+4. Actionable Next Steps`;
+
+    try {
+      const summaryRes = await generateContentWithRetry({
+        model: DEFAULT_MODEL,
+        contents: synthesisPrompt,
+        config: { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } },
+        fallbackModel: FAST_MODEL,
+      });
+      finalReport = summaryRes.text || '';
+    } catch {
+      finalReport = `### ${agent.name}\n\n**Goal:** ${goal}\n\nCompleted ${taskPlan.length} autonomous tool steps.`;
+    }
+
+    db.updateTask(task.id, { status: 'completed', plan: taskPlan, result: finalReport });
+
+    res.json({
+      task: db.getTask(task.id),
+      logs: executedLogs,
+    });
+  } catch (e: any) {
+    res.status(500).json({ error: formatAIError(e) || 'Failed to orchestrate task' });
+  }
+});
+
+// ----------------------------------------------------
+// 8. CODING LAB & CODE AUDIT API
+// ----------------------------------------------------
+app.post('/api/code/run', async (req, res) => {
+  const { language, code } = req.body;
+  if (!code) return res.status(400).json({ error: 'Code is required' });
+  const result = await Tools.code_sandbox(language || 'javascript', code);
+  res.json(result);
+});
+
+app.post('/api/code/audit', async (req, res) => {
+  const { language, code } = req.body;
+  if (!code) return res.status(400).json({ error: 'Code is required' });
+
+  try {
+    const prompt = `Perform a senior software engineer code review on this ${language} code.
+Analyze:
+1. Security vulnerabilities & injection vectors
+2. Big-O Time & Space Complexity
+3. Code quality, edge cases & best practices
+4. Refactored or optimized version
+
+Code:
+\`\`\`${language}
+${code}
+\`\`\`
+
+Return a JSON object:
+{
+  "rating": "A" | "B" | "C" | "D",
+  "security_findings": ["item 1", ...],
+  "complexity": {"time": "O(n)", "space": "O(1)"},
+  "suggestions": ["suggestion 1", ...],
+  "improved_code": "optimized code string"
+}`;
+
+    const resAi = await generateContentWithRetry({
+      model: DEFAULT_MODEL,
+      contents: prompt,
+      config: {
+        responseMimeType: 'application/json',
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      },
+      fallbackModel: FAST_MODEL,
+    });
+
+    const parsed = JSON.parse(resAi.text || '{}');
+    res.json(parsed);
+  } catch (e: any) {
+    res.status(500).json({ error: formatAIError(e) || 'Audit failed' });
+  }
+});
+
+// ----------------------------------------------------
+// 9. DATABASE INSPECTION & SQL API
+// ----------------------------------------------------
+app.get('/api/health/database', (req, res) => {
+  const stats = db.getTableStats();
+  res.json({
+    status: 'healthy',
+    engine: 'UmidjonAi Relational + Vector Store',
+    vector_extension: 'pgvector-compatible (cosine distance)',
+    tables_count: Object.keys(stats).length,
+    uptime_seconds: Math.floor(process.uptime()),
+    timestamp: new Date().toISOString(),
+  });
+});
+
+app.get('/api/database/tables', (req, res) => {
+  const stats = db.getTableStats();
+  res.json(stats);
+});
+
+app.post('/api/database/query', (req, res) => {
+  const { query } = req.body;
+  if (!query) return res.status(400).json({ error: 'Query is required' });
+  const result = db.runQuery(query);
+  res.json(result);
+});
+
+// ----------------------------------------------------
+// 10. SETTINGS & CONFIGURATION API
+// ----------------------------------------------------
+app.get('/api/settings', (req, res) => {
+  const userId = getUserId(req);
+  res.json(db.getUserSettings(userId));
+});
+
+app.patch('/api/settings', (req, res) => {
+  const userId = getUserId(req);
+  const updated = db.updateUserSettings(userId, req.body);
+  res.json(updated);
+});
+
+app.get('/api/models/config', (req, res) => {
+  const userId = getUserId(req);
+  res.json(db.getModelConfig(userId));
+});
+
+app.patch('/api/models/config', (req, res) => {
+  const userId = getUserId(req);
+  const updated = db.updateModelConfig(userId, req.body);
+  res.json(updated);
+});
+
+app.get('/api/stats/usage', (req, res) => {
+  const userId = getUserId(req);
+  res.json(db.getUsage(userId));
+});
+
+app.get('/api/tools/permissions', (req, res) => {
+  const userId = getUserId(req);
+  res.json(db.getToolPermissions(userId));
+});
+
+app.patch('/api/tools/permissions/:id', (req, res) => {
+  const { is_enabled, requires_confirmation } = req.body;
+  const perm = db.updateToolPermission(req.params.id, is_enabled, requires_confirmation);
+  res.json(perm);
+});
+
+// ----------------------------------------------------
+// 11. VITE INTEGRATION & SERVER STARTUP
+// ----------------------------------------------------
+async function startServer() {
+  const isProd = process.env.NODE_ENV === 'production';
+
+  if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.resolve(__dirname, 'dist');
+    app.use(express.static(distPath));
+    app.get('*', (req, res) => {
+      res.sendFile(path.resolve(distPath, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`🚀 UmidjonAi Platform Server running on port ${PORT}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Fatal Server Boot Error:', err);
+});
