@@ -1,9 +1,10 @@
 import 'dotenv/config';
 import express from 'express';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { ThinkingLevel } from '@google/genai';
-import { db } from './server/db.js';
+import { db } from './server/db.ts';
 import {
   ai,
   buildSystemPrompt,
@@ -21,18 +22,71 @@ import {
   sleep,
   tryEvaluateDeterministicMath,
   Tools,
-} from './server/ai.js';
-import { executeGlobalSearch, needsLiveWorldSearch, shouldSkipWorldSearchForDirectPrompt } from './server/global_search.js';
-import { SPECIALIZED_AGENTS } from './server/agents.js';
+} from './server/ai.ts';
+import { executeGlobalSearch, needsLiveWorldSearch, shouldSkipWorldSearchForDirectPrompt } from './server/global_search.ts';
+import { SPECIALIZED_AGENTS } from './server/agents.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT || 3000);
+
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-DNS-Prefetch-Control', 'on');
+  next();
+});
 
 app.use(express.json({ limit: '25mb' }));
 app.use(express.urlencoded({ extended: true, limit: '25mb' }));
+
+function resolvePublicBaseUrl(req: express.Request): string {
+  const configured = process.env.APP_URL?.trim();
+  if (configured && /^https?:\/\//i.test(configured) && !configured.includes('MY_APP_URL')) {
+    return configured.replace(/\/+$/, '');
+  }
+  const proto = (req.headers['x-forwarded-proto'] as string)?.split(',')[0]?.trim() || req.protocol || 'https';
+  const host = (req.headers['x-forwarded-host'] as string)?.split(',')[0]?.trim() || req.get('host') || `localhost:${PORT}`;
+  return `${proto}://${host}`.replace(/\/+$/, '');
+}
+
+app.get(['/health', '/api/health'], (_req, res) => {
+  res.status(200).json({
+    status: 'ok',
+    service: 'UmidjonAi',
+    uptime_seconds: Math.floor(process.uptime()),
+    timestamp: new Date().toISOString(),
+  });
+});
+
+app.get('/robots.txt', (req, res) => {
+  const baseUrl = resolvePublicBaseUrl(req);
+  res.type('text/plain; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.send(`User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${baseUrl}/sitemap.xml\n`);
+});
+
+app.get('/sitemap.xml', (req, res) => {
+  const baseUrl = resolvePublicBaseUrl(req);
+  const lastmod = new Date().toISOString().split('T')[0];
+  res.type('application/xml; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.send(`<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>${baseUrl}/</loc>
+    <lastmod>${lastmod}</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>1.0</priority>
+  </url>
+</urlset>
+`);
+});
 
 // Helper to get active user ID (defaults to root admin session)
 function getUserId(req: express.Request): string {
@@ -1202,6 +1256,10 @@ app.patch('/api/tools/permissions/:id', (req, res) => {
 async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
 
+  app.all('/api/*', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found' });
+  });
+
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -1211,15 +1269,43 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
+    const assetsPath = path.join(distPath, 'assets');
+    if (fs.existsSync(assetsPath)) {
+      app.use('/assets', express.static(assetsPath, { maxAge: '1y', immutable: true }));
+    }
+    app.use(express.static(distPath, { index: false, maxAge: '1d' }));
+
+    const indexHtmlPath = path.resolve(distPath, 'index.html');
+    const cachedIndexHtml = fs.existsSync(indexHtmlPath)
+      ? fs.readFileSync(indexHtmlPath, 'utf-8')
+      : '';
+
     app.get('*', (req, res) => {
-      res.sendFile(path.resolve(distPath, 'index.html'));
+      if (!cachedIndexHtml) {
+        return res.status(503).send('Application build missing. Run npm run build.');
+      }
+      const baseUrl = resolvePublicBaseUrl(req);
+      const canonicalUrl = `${baseUrl}${req.path === '/' ? '/' : req.path}`;
+      const ogImageUrl = `${baseUrl}/og-cover.jpg`;
+      const html = cachedIndexHtml
+        .replace(/__APP_URL__/g, canonicalUrl)
+        .replace(/__OG_IMAGE_URL__/g, ogImageUrl);
+      res.setHeader('Cache-Control', 'no-cache');
+      res.type('text/html; charset=utf-8').send(html);
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`🚀 UmidjonAi Platform Server running on port ${PORT}`);
   });
+
+  const shutdown = () => {
+    db.flush();
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 2500).unref();
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
 }
 
 startServer().catch((err) => {

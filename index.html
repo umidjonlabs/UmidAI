@@ -3,20 +3,85 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>UmidjonAi — Personal Intelligent Assistant</title>
-    <meta name="description" content="UmidjonAi — intelligent personal assistant with real-time global knowledge, image creation, coding lab, and semantic memory." />
-    <meta property="og:title" content="UmidjonAi — Personal Intelligent Assistant" />
-    <meta property="og:description" content="UmidjonAi — intelligent personal assistant with real-time global knowledge, image creation, coding lab, and semantic memory." />
+    <title>UmidjonAi — Personal Intelligent AI Workspace</title>
+    <meta
+      name="description"
+      content="UmidjonAi is a fast AI workspace with live global knowledge, image studio, coding lab, autonomous agents, and semantic memory."
+    />
+    <meta
+      name="keywords"
+      content="UmidjonAi, AI assistant, Uzbek AI, coding lab, AI image generator, global research, semantic memory, autonomous agents"
+    />
+    <meta name="author" content="UmidjonAi" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="theme-color" content="#111317" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+
+    <link rel="canonical" id="canonical-link" href="__APP_URL__" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+
+    <!-- OpenGraph Social Share Card -->
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="UmidjonAi" />
+    <meta property="og:title" content="UmidjonAi — Personal Intelligent AI Workspace" />
+    <meta
+      property="og:description"
+      content="UmidjonAi is a fast AI workspace with live global knowledge, image studio, coding lab, autonomous agents, and semantic memory."
+    />
+    <meta property="og:url" id="og-url-meta" content="__APP_URL__" />
+    <meta property="og:image" id="og-image-meta" content="__OG_IMAGE_URL__" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="675" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="uz_UZ" />
+    <meta property="og:locale:alternate" content="ru_RU" />
+
+    <!-- Twitter / X Card -->
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="UmidjonAi — Personal Intelligent AI Workspace" />
+    <meta
+      name="twitter:description"
+      content="UmidjonAi is a fast AI workspace with live global knowledge, image studio, coding lab, autonomous agents, and semantic memory."
+    />
+    <meta name="twitter:image" id="twitter-image-meta" content="__OG_IMAGE_URL__" />
+
+    <!-- Schema.org Structured Data for Google Rich Results -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "UmidjonAi",
+        "alternateName": "UmidjonAi Workspace",
+        "applicationCategory": "ProductivityApplication",
+        "operatingSystem": "All",
+        "inLanguage": ["uz", "en", "ru"],
+        "description": "Fast intelligent AI workspace featuring real-time global database search, image creation, coding lab, autonomous agents, and semantic memory.",
+        "featureList": [
+          "Real-time AI Chat & Deep Reasoning",
+          "25 Live Global Knowledge Databases",
+          "AI Image Creation Studio",
+          "Interactive Coding Lab & Security Audit",
+          "Autonomous Multi-Step Agents",
+          "Vector Semantic Memory & RAG"
+        ],
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
+
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23111317'/%3E%3Ctext x='32' y='42' text-anchor='middle' font-family='system-ui,sans-serif' font-size='30' font-weight='700' fill='%23ffffff'%3EU%3C/text%3E%3C/svg%3E" />
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Lora:ital,wght@0,400;0,500;0,600;1,400&family=Manrope:wght@400;500;600;700&family=Outfit:wght@500;600;700&family=Playfair+Display:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Lora:ital,wght@0,400;0,500;0,600;1,400&family=Manrope:wght@400;500;600;700&family=Outfit:wght@500;600;700&family=Playfair+Display:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

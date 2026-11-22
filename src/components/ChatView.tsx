@@ -26,6 +26,7 @@ import {
   Bot,
   GitFork,
   MessageSquareDashed,
+  Code2,
 } from 'lucide-react';
 import { Conversation, Message, MessageCitation } from '../types';
 import { BackdropStyle } from '../types/design';
@@ -1015,15 +1016,207 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </div>
       )}
 
-      {/* Empty Centered Minimalist Start Screen */}
+      {/* Empty Centered Professional Workspace Start Screen */}
       {isEmpty ? (
-        <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 py-8 overflow-y-auto">
-          <div className={`w-full ${containerMaxWidth} space-y-6 text-center`}>
-            <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-primary)] text-balance">
-              {ui.greeting}
-            </h2>
+        <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-8 overflow-y-auto">
+          <div className={`w-full ${containerMaxWidth} space-y-6`}>
+            <div className="text-center space-y-2.5">
+              <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-[var(--text-muted)]">
+                <span className="font-medium text-[var(--text-primary)]">UmidjonAi</span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {uzL
+                    ? '25 ta global baza'
+                    : uzC
+                    ? '25 та глобал база'
+                    : ru
+                    ? '25 мировых баз'
+                    : '25 Global Databases'}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {uzL
+                    ? 'Tasvir va Kod studiyasi'
+                    : uzC
+                    ? 'Тасвир ва Код студияси'
+                    : ru
+                    ? 'Изображения и Код'
+                    : 'Vision & Code Lab'}
+                </span>
+              </div>
+              <h1 className="font-display text-2xl sm:text-4xl font-semibold tracking-tight text-[var(--text-primary)] text-balance max-w-2xl mx-auto">
+                {ui.greeting}
+              </h1>
+            </div>
 
             {renderComposer(true)}
+
+            {/* Quick Workflow Starters (Single-elevation crisp cards) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1">
+              {[
+                {
+                  id: 'research',
+                  icon: Globe,
+                  title: uzL
+                    ? 'Jahon tadqiqoti'
+                    : uzC
+                    ? 'Жаҳон тадқиқоти'
+                    : ru
+                    ? 'Глобальный поиск'
+                    : 'Deep Research',
+                  desc: uzL
+                    ? 'Ilmiy maqolalar va faktlarni tekshirish'
+                    : uzC
+                    ? 'Илмий мақолалар ва фактларни текшириш'
+                    : ru
+                    ? 'Проверка фактов и научные источники'
+                    : 'Synthesize verified global sources',
+                  onClick: () => {
+                    const q = uzL
+                      ? 'Sunʼiy intellekt va yarimoʻtkazgichlar bozoridagi 2026-yilgi asosiy tendensiyalarni faktlar bilan tahlil qilib ber.'
+                      : uzC
+                      ? 'Сунъий интеллект ва яримўтказгичлар бозоридаги 2026-йилги асосий тенденцияларни фактлар билан таҳлил қилиб бер.'
+                      : ru
+                      ? 'Проанализируй ключевые тенденции в области ИИ и технологий на 2026 год с фактами.'
+                      : 'Analyze the top AI and semiconductor breakthroughs shaping 2026 with cited sources.';
+                    setSelectedAgent('research');
+                    onSendMessage(q, useRAG, true, 'research');
+                  },
+                },
+                {
+                  id: 'code',
+                  icon: Code2,
+                  title: uzL
+                    ? 'Kod va Arxitektura'
+                    : uzC
+                    ? 'Код ва Архитектура'
+                    : ru
+                    ? 'Код и архитектура'
+                    : 'Code & Systems',
+                  desc: uzL
+                    ? 'TypeScript, Python, API va optimizatsiya'
+                    : uzC
+                    ? 'TypeScript, Python, API ва оптимизация'
+                    : ru
+                    ? 'TypeScript, Python, API и оптимизация'
+                    : 'Full-stack TypeScript, APIs & audits',
+                  onClick: () => {
+                    const q = uzL
+                      ? 'Yuqori yuklamali REST API uchun xavfsiz rate-limiter va kesh arxitekturasini TypeScript’da yozib ber.'
+                      : uzC
+                      ? 'Юқори юкламали REST API учун хавфсиз rate-limiter ва кеш архитектурасини TypeScript’да ёзиб бер.'
+                      : ru
+                      ? 'Напиши надёжную архитектуру rate-limiter и кэша для высоконагруженного REST API на TypeScript.'
+                      : 'Design a production-grade TypeScript rate-limiter and caching layer for a high-throughput API.';
+                    setSelectedAgent('coding');
+                    onSendMessage(q, useRAG, useWebSearch, 'coding');
+                  },
+                },
+                {
+                  id: 'image',
+                  icon: ImageIcon,
+                  title: uzL
+                    ? 'Rasm Studiyasi'
+                    : uzC
+                    ? 'Расм Студияси'
+                    : ru
+                    ? 'Генерация фото'
+                    : 'Image Studio',
+                  desc: uzL
+                    ? 'Istalgan tasvir va dizaynni yaratish'
+                    : uzC
+                    ? 'Исталган тасвир ва дизайнни яратиш'
+                    : ru
+                    ? 'Создать иллюстрацию или концепт-арт'
+                    : 'Create bespoke visuals & artwork',
+                  onClick: () => {
+                    setImageMode(true);
+                    setInput(
+                      uzL
+                        ? 'Kelajakdagi zamonaviy Toshkent arxitekturasi, quyosh botishi nuri, minimalist fotografiya'
+                        : uzC
+                        ? 'Келажакдаги замонавий Тошкент архитектураси, қуёш ботиши нури, минималист фотография'
+                        : ru
+                        ? 'Современная футуристичная архитектура Ташкента на закате, минималистичное фото'
+                        : 'Minimalist futuristic Samarkand skyline at golden hour, architectural photography'
+                    );
+                    setTimeout(() => textareaRef.current?.focus(), 40);
+                  },
+                },
+                {
+                  id: 'strategy',
+                  icon: Sparkles,
+                  title: uzL
+                    ? 'Tahlil va Reja'
+                    : uzC
+                    ? 'Таҳлил ва Режа'
+                    : ru
+                    ? 'Стратегия и разбор'
+                    : 'Executive Brief',
+                  desc: uzL
+                    ? '10 bosqichli reja, qiyosiy jadval va xulosa'
+                    : uzC
+                    ? '10 босқичли режа, қиёсий жадвал ва хулоса'
+                    : ru
+                    ? 'Пошаговый план, таблицы и выводы'
+                    : 'Structured roadmaps & decision matrices',
+                  onClick: () => {
+                    const q = uzL
+                      ? 'Yangi IT startapni 90 kunda ishga tushirish va bozorga chiqarish boʻyicha aniq amaliy reja va jadval tuzib ber.'
+                      : uzC
+                      ? 'Янги IT стартапни 90 кунда ишга тушириш ва бозорга чиқариш бўйича аниқ амалий режа ва жадвал тузиб бер.'
+                      : ru
+                      ? 'Составь пошаговый 90-дневный план запуска и вывода нового технологического продукта на рынок.'
+                      : 'Build a structured 90-day launch roadmap and risk matrix for a new software product.';
+                    setSelectedAgent('advisor');
+                    onSendMessage(q, useRAG, useWebSearch, 'advisor');
+                  },
+                },
+              ].map((card) => {
+                const CardIcon = card.icon;
+                return (
+                  <button
+                    key={card.id}
+                    type="button"
+                    onClick={card.onClick}
+                    className="ui-card-shell ui-card-interactive text-left p-3.5 bg-[var(--bg-surface)]/80 border border-[var(--border-subtle)] hover:border-[var(--accent)]/50 hover:-translate-y-0.5 transition-all group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
+                  >
+                    <div className="flex items-center gap-2 mb-1.5">
+                      <CardIcon className="w-4 h-4 text-[var(--accent)] shrink-0" />
+                      <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                        {card.title}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[var(--text-muted)] leading-snug line-clamp-2">
+                      {card.desc}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-[var(--text-muted)] pt-1">
+              <span>
+                <kbd className="px-1.5 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[10px]">
+                  Enter
+                </kbd>{' '}
+                {uzL ? 'Yuborish' : uzC ? 'Юбориш' : ru ? 'Отправить' : 'Send'}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                <kbd className="px-1.5 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[10px]">
+                  /
+                </kbd>{' '}
+                {ui.shortcuts}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                <kbd className="px-1.5 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[10px]">
+                  Ctrl+Shift+O
+                </kbd>{' '}
+                {uzL ? 'Yangi chat' : uzC ? 'Янги чат' : ru ? 'Новый чат' : 'New chat'}
+              </span>
+            </div>
           </div>
         </div>
       ) : (

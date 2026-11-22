@@ -1,21 +1,41 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, Suspense, lazy } from 'react';
 import { Header, ReasoningMode } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { ChatView, ImageAttachmentInput } from './components/ChatView';
-import { GlobalResearchView } from './components/GlobalResearchView';
-import { AgentStudioView } from './components/AgentStudioView';
-import { KnowledgeBaseView } from './components/KnowledgeBaseView';
-import { MemoryDashboardView } from './components/MemoryDashboardView';
-import { CodingLabView } from './components/CodingLabView';
-import { DatabaseInspectorView } from './components/DatabaseInspectorView';
-import { SettingsModal } from './components/SettingsModal';
-import { ArtifactCanvasModal, ArtifactData } from './components/ArtifactCanvasModal';
-import { PromptLibraryModal } from './components/PromptLibraryModal';
 import { ToastContainer, ToastMessage } from './components/Toast';
 import { useVoice } from './hooks/useVoice';
 import { Conversation, Message, User, UserProfile, UserSettings } from './types';
 import { BackdropStyle, ChatDensity, DesignPresetId, UiSurfaceStyle, getDesignPreset } from './types/design';
+import type { ArtifactData } from './components/ArtifactCanvasModal';
 import { api } from './services/api';
+
+const GlobalResearchView = lazy(() =>
+  import('./components/GlobalResearchView').then((m) => ({ default: m.GlobalResearchView }))
+);
+const AgentStudioView = lazy(() =>
+  import('./components/AgentStudioView').then((m) => ({ default: m.AgentStudioView }))
+);
+const KnowledgeBaseView = lazy(() =>
+  import('./components/KnowledgeBaseView').then((m) => ({ default: m.KnowledgeBaseView }))
+);
+const MemoryDashboardView = lazy(() =>
+  import('./components/MemoryDashboardView').then((m) => ({ default: m.MemoryDashboardView }))
+);
+const CodingLabView = lazy(() =>
+  import('./components/CodingLabView').then((m) => ({ default: m.CodingLabView }))
+);
+const DatabaseInspectorView = lazy(() =>
+  import('./components/DatabaseInspectorView').then((m) => ({ default: m.DatabaseInspectorView }))
+);
+const SettingsModal = lazy(() =>
+  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
+);
+const ArtifactCanvasModal = lazy(() =>
+  import('./components/ArtifactCanvasModal').then((m) => ({ default: m.ArtifactCanvasModal }))
+);
+const PromptLibraryModal = lazy(() =>
+  import('./components/PromptLibraryModal').then((m) => ({ default: m.PromptLibraryModal }))
+);
 
 export default function App() {
   const [activeView, setActiveView] = useState<
@@ -721,116 +741,136 @@ export default function App() {
             />
           )}
 
-          {activeView === 'research' && (
-            <GlobalResearchView
-              language={settings?.language}
-              onSendToChat={(prompt) => {
-                setActiveView('chat');
-                handleSendMessage(prompt, true, true, selectedAgent);
-              }}
-            />
-          )}
+          <Suspense
+            fallback={
+              <div className="flex-1 flex items-center justify-center text-xs text-[var(--text-muted)]">
+                <div className="w-5 h-5 rounded-full border-2 border-[var(--border-subtle)] border-t-[var(--accent)] animate-spin" />
+              </div>
+            }
+          >
+            {activeView === 'research' && (
+              <GlobalResearchView
+                language={settings?.language}
+                onSendToChat={(prompt) => {
+                  setActiveView('chat');
+                  handleSendMessage(prompt, true, true, selectedAgent);
+                }}
+              />
+            )}
 
-          {activeView === 'agent' && (
-            <AgentStudioView
-              language={settings?.language}
-              onSendToChat={(prompt) => {
-                setActiveView('chat');
-                handleSendMessage(prompt, true, true, selectedAgent);
-              }}
-            />
-          )}
+            {activeView === 'agent' && (
+              <AgentStudioView
+                language={settings?.language}
+                onSendToChat={(prompt) => {
+                  setActiveView('chat');
+                  handleSendMessage(prompt, true, true, selectedAgent);
+                }}
+              />
+            )}
 
-          {activeView === 'knowledge' && (
-            <KnowledgeBaseView
-              language={settings?.language}
-              onSendToChat={(prompt) => {
-                setActiveView('chat');
-                handleSendMessage(prompt, true, true, selectedAgent);
-              }}
-            />
-          )}
+            {activeView === 'knowledge' && (
+              <KnowledgeBaseView
+                language={settings?.language}
+                onSendToChat={(prompt) => {
+                  setActiveView('chat');
+                  handleSendMessage(prompt, true, true, selectedAgent);
+                }}
+              />
+            )}
 
-          {activeView === 'memory' && <MemoryDashboardView language={settings?.language} />}
+            {activeView === 'memory' && <MemoryDashboardView language={settings?.language} />}
 
-          {activeView === 'code' && (
-            <CodingLabView
-              initialCode={codeLabInitial?.code}
-              initialLanguage={codeLabInitial?.language}
-              language={settings?.language}
-              onSendToChat={(prompt) => {
-                setActiveView('chat');
-                handleSendMessage(prompt, true, true, 'coding');
-              }}
-            />
-          )}
+            {activeView === 'code' && (
+              <CodingLabView
+                initialCode={codeLabInitial?.code}
+                initialLanguage={codeLabInitial?.language}
+                language={settings?.language}
+                onSendToChat={(prompt) => {
+                  setActiveView('chat');
+                  handleSendMessage(prompt, true, true, 'coding');
+                }}
+              />
+            )}
 
-          {activeView === 'database' && <DatabaseInspectorView language={settings?.language} />}
+            {activeView === 'database' && <DatabaseInspectorView language={settings?.language} />}
+          </Suspense>
         </main>
 
         {/* Docked Split View Canvas Workspace */}
         {activeArtifact && canvasViewMode === 'split' && (
           <div className="hidden lg:flex flex-1 h-full border-l border-[var(--border-subtle)] shrink-0 overflow-hidden">
-            <ArtifactCanvasModal
-              artifact={activeArtifact}
-              isSplitView={true}
-              language={settings?.language}
-              onToggleSplitView={() => setCanvasViewMode('modal')}
-              onClose={() => setActiveArtifact(null)}
-              onOpenInCodeLab={(code, language) => {
-                setCodeLabInitial({ code, language });
-                setActiveView('code');
-              }}
-            />
+            <Suspense fallback={null}>
+              <ArtifactCanvasModal
+                artifact={activeArtifact}
+                isSplitView={true}
+                language={settings?.language}
+                onToggleSplitView={() => setCanvasViewMode('modal')}
+                onClose={() => setActiveArtifact(null)}
+                onOpenInCodeLab={(code, language) => {
+                  setCodeLabInitial({ code, language });
+                  setActiveView('code');
+                }}
+              />
+            </Suspense>
           </div>
         )}
       </div>
 
       {/* Artifact Floating Modal if in modal mode */}
       {activeArtifact && canvasViewMode === 'modal' && (
-        <ArtifactCanvasModal
-          artifact={activeArtifact}
-          isSplitView={false}
-          language={settings?.language}
-          onToggleSplitView={() => setCanvasViewMode('split')}
-          onClose={() => setActiveArtifact(null)}
-          onOpenInCodeLab={(code, language) => {
-            setCodeLabInitial({ code, language });
-            setActiveView('code');
-          }}
-        />
+        <Suspense fallback={null}>
+          <ArtifactCanvasModal
+            artifact={activeArtifact}
+            isSplitView={false}
+            language={settings?.language}
+            onToggleSplitView={() => setCanvasViewMode('split')}
+            onClose={() => setActiveArtifact(null)}
+            onOpenInCodeLab={(code, language) => {
+              setCodeLabInitial({ code, language });
+              setActiveView('code');
+            }}
+          />
+        </Suspense>
       )}
 
       {/* Enterprise Prompt Library Modal */}
-      <PromptLibraryModal
-        isOpen={isPromptLibraryOpen}
-        onClose={() => setIsPromptLibraryOpen(false)}
-        language={settings?.language}
-        onSelectPrompt={(prompt, agentId) => {
-          setSelectedAgent(agentId);
-          setActiveView('chat');
-          handleSendMessage(prompt, true, true, agentId);
-        }}
-      />
+      {isPromptLibraryOpen && (
+        <Suspense fallback={null}>
+          <PromptLibraryModal
+            isOpen={isPromptLibraryOpen}
+            onClose={() => setIsPromptLibraryOpen(false)}
+            language={settings?.language}
+            onSelectPrompt={(prompt, agentId) => {
+              setSelectedAgent(agentId);
+              setActiveView('chat');
+              handleSendMessage(prompt, true, true, agentId);
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Settings Modal */}
-      <SettingsModal
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        onSettingsSaved={loadUserData}
-        language={settings?.language}
-        theme={theme}
-        onToggleTheme={handleToggleTheme}
-        designPreset={designPreset}
-        onChangeDesignPreset={handleChangeDesignPreset}
-        backdropStyle={backdropStyle}
-        onChangeBackdropStyle={setBackdropStyle}
-        chatDensity={chatDensity}
-        onChangeChatDensity={setChatDensity}
-        uiSurface={uiSurface}
-        onChangeUiSurface={setUiSurface}
-        initialTab={settingsInitialTab}
-      />
+      {isSettingsOpen && (
+        <Suspense fallback={null}>
+          <SettingsModal
+            isOpen={isSettingsOpen}
+            onClose={() => setIsSettingsOpen(false)}
+            onSettingsSaved={loadUserData}
+            language={settings?.language}
+            theme={theme}
+            onToggleTheme={handleToggleTheme}
+            designPreset={designPreset}
+            onChangeDesignPreset={handleChangeDesignPreset}
+            backdropStyle={backdropStyle}
+            onChangeBackdropStyle={setBackdropStyle}
+            chatDensity={chatDensity}
+            onChangeChatDensity={setChatDensity}
+            uiSurface={uiSurface}
+            onChangeUiSurface={setUiSurface}
+            initialTab={settingsInitialTab}
+          />
+        </Suspense>
+      )}
 
       {/* Non-blocking Notifications */}
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />

@@ -1,0 +1,1108 @@
+{
+  "users": [
+    {
+      "id": "usr_nexora_admin",
+      "email": "admin@nexora.ai",
+      "username": "NexoraArchitect",
+      "password_hash": "scrypt:8192:16:1$nexora_salt$hash_secured",
+      "role": "administrator",
+      "created_at": "2026-11-22T17:53:24.258Z",
+      "updated_at": "2026-11-22T17:53:24.258Z"
+    }
+  ],
+  "user_profiles": [
+    {
+      "id": "prof_nexora_admin",
+      "user_id": "usr_nexora_admin",
+      "display_name": "Lead AI Engineer",
+      "bio": "Architecting intelligent autonomous agents and deep reasoning models.",
+      "avatar_url": "",
+      "preferences": {
+        "timezone": "UTC",
+        "codeStyle": "functional"
+      },
+      "created_at": "2026-11-22T17:53:24.258Z"
+    }
+  ],
+  "conversations": [
+    {
+      "id": "conv_1795370032559_m98jn",
+      "user_id": "usr_nexora_admin",
+      "title": "пушкн ким болга",
+      "pinned": false,
+      "model": "gemini-4-hydrogen",
+      "created_at": "2026-11-22T17:53:52.559Z",
+      "updated_at": "2026-11-22T18:00:27.279Z"
+    }
+  ],
+  "messages": [
+    {
+      "id": "msg_1795370017135_8pg1s",
+      "conversation_id": "conv_1795369894862_rue31",
+      "role": "user",
+      "content": "пушкн ким болган",
+      "created_at": "2026-11-22T17:53:37.135Z"
+    },
+    {
+      "id": "msg_1795370031246_lxuhf",
+      "conversation_id": "conv_1795369894862_rue31",
+      "role": "assistant",
+      "content": "Александр Сергеевич Пушкин (1799–1837) — рус шоири, драматург ва насрнавис, замонавий рус адабий тилининг асосчиси ҳисобланади. У рус адабиётидаги «олтин аср»нинг энг йирик вакили, «Евгений Онегин» романи, кўплаб шеърлар, достонлар ва эртаклар муаллифидир.",
+      "thinkingTimeMs": 13762,
+      "tool_calls": [
+        {
+          "tool": "knowledge_retriever",
+          "detail": "Retrieved 2 chunks from Knowledge Base"
+        }
+      ],
+      "citations": [],
+      "model": "gemini-3.1-flash-lite",
+      "tokens": 64,
+      "created_at": "2026-11-22T17:53:51.246Z"
+    },
+    {
+      "id": "msg_1795370033468_jhbon",
+      "conversation_id": "conv_1795370032559_m98jn",
+      "role": "user",
+      "content": "пушкн ким болга",
+      "created_at": "2026-11-22T17:53:53.468Z"
+    },
+    {
+      "id": "msg_1795370035983_ka893",
+      "conversation_id": "conv_1795370032559_m98jn",
+      "role": "assistant",
+      "content": "Александр Сергеевич Пушкин (1799–1837) — буюк рус шоири, драматург ва прозаик, замонавий рус адабий тилининг асосчиси ҳисобланади. У жаҳон адабиёти тарихидаги энг нуфузли ижодкорлардан бири бўлиб, унинг асарлари (масалан, «Евгений Онегин», «Кавказ асири», эртаклари) дунёнинг кўплаб тилларига, жумладан ўзбек тилига ҳам таржима қилинган.",
+      "thinkingTimeMs": 2122,
+      "tool_calls": [
+        {
+          "tool": "knowledge_retriever",
+          "detail": "Retrieved 2 chunks from Knowledge Base"
+        }
+      ],
+      "citations": [],
+      "model": "gemini-3.1-flash-lite",
+      "tokens": 85,
+      "created_at": "2026-11-22T17:53:55.984Z"
+    },
+    {
+      "id": "msg_1795370054313_ligi5",
+      "conversation_id": "conv_1795370032559_m98jn",
+      "role": "user",
+      "content": "менга паст симплега хамма стурктурасига 10 тадан гап тузб ер",
+      "created_at": "2026-11-22T17:54:14.313Z"
+    },
+    {
+      "id": "msg_1795370081819_zmbqs",
+      "conversation_id": "conv_1795370032559_m98jn",
+      "role": "assistant",
+      "content": "Қуйида сиз сўраган 10 та асосий соҳа бўйича тузилган гаплар келтирилган:\n\n**1. Математика**\n1. Математика — аниқ фанларнинг асоси ҳисобланади.\n2. Алгебра тенгламаларни ечишда кенг қўлланилади.\n3. Геометрия шакллар ва уларнинг хоссаларини ўрганади.\n4. Статистика маълумотларни таҳлил қилиш учун керак.\n5. Рақамлар оламни тушунишнинг калитидир.\n6. Тригонометрия бурчаклар ва томонлар ўртасидаги боғлиқликни ўргатади.\n7. Тенгсизликлар иқтисодий ҳисоб-китобларда муҳим аҳамиятга эга.\n8. Калкулюс ўзгаришларни кузатиш учун ишлатилади.\n9. Мантиқий фикрлаш математик ечимларнинг пойдеворидир.\n10. Математикасиз замонавий технологиялар ривожланиши мумкин эмас.\n\n**2. Физика**\n1. Физика оламнинг асосий қонуниятларини ўрганади.\n2. Ньютон қонунлари механиканинг асосини ташкил этади.\n3. Электр токи замонавий ҳаётимизнинг ажралмас қисмидир.\n4. Ёруғлик оптика қонунларига бўйсунади.\n5. Квант физикаси заррачалар даражасидаги жараёнларни тушунтиради.\n6. Энергия сақланиш қонуни табиатнинг фундаментал қоидасидир.\n7. Магнитизм кучлари кўплаб асбоб-ускуналарда ишлатилади.\n8. Термодинамика иссиқлик ва иш алмашинувини ўрганади.\n9. Коинотдаги ҳодисалар физика қонунлари асосида юз беради.\n10. Олимлар атом ядроси энергиясидан фойдаланиш устида ишламоқда.\n\n**3. Технология**\n1. Технология инсон ҳаётини сезиларли даражада осонлаштирди.\n2. Компьютерлар замонавий дунёнинг бошқарув марказидир.\n3. Интернет глобал ахборот алмашинувини таъминлайди.\n4. Мобил қурилмалар одамларни масофадан боғлаб туради.\n5. Инновациялар иқтисодиётнинг ўсишига хизмат қилади.\n6. Дастурий таъминот қурилмаларнинг \"мияси\" ҳисобланади.\n7. Автоматизация ишлаб чиқариш тезлигини оширади.\n8. Робототехника келажакнинг муҳим тармоғидир.\n9. Киберхавфсизлик рақамли маълумотларни ҳимоя қилишда муҳим.\n10. Технологик прогресс тўхтамайдиган узлуксиз жараёндир.\n\n**4. Дастурлаш (Programming)**\n1. Python тили ўрганиш учун жуда қулай ва соддадир.\n2. JavaScript веб-саҳифаларни интерактив ҳолатга келтиради.\n3. SQL маълумотлар базаси билан ишлаш учун керак.\n4. Кодлаш мантиқий фикрлашни ривожлантиради.\n5. Алгоритм дастурнинг тўғри ишлашини таъминлайди.\n6. Дастурчилар хатоларни (bugs) бартараф этиш устида ишлашади.\n7. HTML веб-сайтнинг скелетини ташкил қилади.\n8. CSS дизайнда ранглар ва услубларни белгилайди.\n9. Дастурлаш тили – компьютер билан мулоқот воситасидир.\n10. Сифатли код ёзиш дастурчининг маҳоратини кўрсатади.\n\n**5. Бизнес**\n1. Бизнес – бу қиймат яратиш ва сотиш жараёнидир.\n2. Маркетинг товарни тўғри тақдим этиш санъатидир.\n3. Менежмент жамоани самарали бошқаришга ёрдам беради.\n4. Стартаплар янги ғояларни амалга ошириш учун имкониятдир.\n5. Фойда – бизнеснинг муваффақиятли кўрсаткичи ҳисобланади.\n6. Тадбиркорлик таваккалчиликни талаб қиладиган соҳадир.\n7. Стратегик режа узоқ муддатли муваффақиятга олиб боради.\n8. Мижозларнинг эҳтиёжини тушуниш муҳимдир.\n9. Инвестиция қилиш капитални кўпайтириш усулидир.\n10. Рақобат бозорни ривожлантиради.\n\n**6. Психология**\n1. Психология инсон хулқ-атворини ўрганади.\n2. Мотивация инсонни олға ҳаракатлантирувчи кучдир.\n3. Хотира маълумотларни сақлаш ва қайта ишлаш тизимидир.\n4. Ҳиссиётлар инсоннинг дунёга муносабатини белгилайди.\n5. Эмпатия бошқаларнинг туйғуларини тушуниш қобилиятидир.\n6. Стрессни бошқариш соғлом ҳаёт учун керак.\n7. Ўзини англаш шахсий ривожланишнинг бошланишидир.\n8. Ижтимоий психология одамларнинг ўзаро муносабатини ўрганади.\n9. Ақлий саломатлик жисмоний саломатлик каби муҳимдир.\n10. Одатлар инсон характерини шакллантиради.\n\n**7. Молия ва Иқтисод**\n1. Бюджетни режалаштириш молиявий эркинликка олиб боради.\n2. Инфляция пулнинг қадрсизланишини англатади.\n3. Тежамкорлик капитал тўплашнинг асосидир.\n4. Инвестициялар келажак учун молиявий база яратади.\n5. Акциялар компаниядаги улушни билдиради.\n6. Банк тизими пул оқимини назорат қилади.\n7. Макроиқтисодиёт давлат даражасидаги жараёнларни ўрганади.\n8. Солиқлар давлат бюджетининг асосий манбаидир.\n9. Бозор қонунлари талаб ва таклифга асосланади.\n10. Молиявий саводхонлик ҳар бир инсон учун зарур.\n\n**8. Тарих**\n1. Тарих ўтмиш сабоқларини келажакка етказади.\n2. Буюк шахслар давлат тақдирини ўзгартирган.\n3. Цивилизациялар ривожланиши инсоният тараққиётини белгилайди.\n4. Археология қадимий манзилгоҳларни ўрганади.\n5. Ўзбекистон тарихи буюк илм-фан марказларига бой.\n6. Урушлар ва сулҳлар давлат чегараларини ўзгартирган.\n7. Маданиятлар алмашинуви тарихнинг ажралмас қисмидир.\n8. Тарихий ёдгорликлар ўтмишнинг гувоҳидир.\n9. Ҳужжатлар тарихни ҳаққоний ёритишга хизмат қилади.\n10. Тарихни билмаган халқнинг келажаги мавҳумдир.\n\n**9. Тиллар (Лингвистика)**\n1. Тил — одамлар ўртасидаги энг муҳим мулоқот воситасидир.\n2. Грамматика тилнинг қонун-қоидаларини белгилайди.\n3. Лексика сўз бойлигини англатади.\n4. Таржима бошқа маданиятларни тушунишга ёрдам беради.\n5. Иккинчи тилни ўрганиш мия фаолиятини яхшилайди.\n6. Адабий тил меъёрлари китобларда шаклланади.\n7. Диалектлар тилнинг турли ҳудудлардаги кўринишидир.\n8. Тилларнинг ривожланиши жамият ривожи билан боғлиқ.\n9. Ёзув маданияти инсониятнинг буюк ихтиросидир.\n10. Кўп тиллилик замонавий дунёда катта устунликдир.\n\n**10. Кундалик ҳаёт (Daily Life)**\n1. Вақтни тўғри тақсимлаш муваффақият гаровидир.\n2. Соғлом турмуш тарзи узоқ умр кўришга ёрдам беради.\n3. Тўғри овқатланиш танани энергия билан таъминлайди.\n4. Режа тузиш кунни самарали ўтказишга ёрдам беради.\n5. Муаммоларни ҳал қилиш учун тизимли ёндашув керак.\n6. Дам олиш иш унумдорлигини тиклаш учун муҳим.\n7. Китоб ўқиш дунёқарашни кенгайтиради.\n8. Инсонлар билан яхши муносабат ўрнатиш бахтлилик омилидир.\n9. Молиявий интизом оилавий харажатларни назорат қилади.\n10. Ҳар куни янги нарса ўрганиш ривожланишга олиб келади.",
+      "thinkingTimeMs": 19965,
+      "tool_calls": [
+        {
+          "tool": "knowledge_retriever",
+          "detail": "Retrieved 2 chunks from Knowledge Base"
+        }
+      ],
+      "citations": [],
+      "model": "gemini-3.1-flash-lite",
+      "tokens": 1403,
+      "created_at": "2026-11-22T17:54:41.819Z"
+    },
+    {
+      "id": "msg_1795370106235_9pucs",
+      "conversation_id": "conv_1795370032559_m98jn",
+      "role": "user",
+      "content": "ёк ингилис тиилидан паст симлега гап керак мавзуку",
+      "created_at": "2026-11-22T17:55:06.235Z"
+    },
+    {
+      "id": "msg_1795370131730_vrwn5",
+      "conversation_id": "conv_1795370032559_m98jn",
+      "role": "assistant",
+      "content": "Here are 10 simple sentences for each of the 10 domains in English:\n\n**1. Mathematics**\n1. Mathematics is the study of numbers and shapes.\n2. Addition is the most basic math operation.\n3. Algebra helps us solve for unknown variables.\n4. Geometry explains the properties of space.\n5. Statistics helps us analyze data sets.\n6. A triangle has three sides and three angles.\n7. Calculus measures how things change over time.\n8. Numbers are the universal language of science.\n9. Logic is the foundation of all mathematical proofs.\n10. We use math every day to solve problems.\n\n**2. Physics**\n1. Physics explains how the universe works.\n2. Gravity pulls objects toward the Earth.\n3. Light travels faster than anything else.\n4. Energy cannot be created or destroyed.\n5. Atoms are the building blocks of matter.\n6. Electricity powers our modern homes.\n7. Force is defined as mass times acceleration.\n8. Heat moves from hot to cold objects.\n9. Sound waves travel through the air.\n10. Physics studies the laws of nature.\n\n**3. Technology**\n1. Computers process information very quickly.\n2. The internet connects people around the world.\n3. Smartphones are powerful handheld devices.\n4. Artificial intelligence mimics human thinking.\n5. Robots can perform dangerous tasks for us.\n6. Cybersecurity protects our private data.\n7. Cloud storage keeps files safe online.\n8. Technology makes our lives much easier.\n9. Software tells hardware what to do.\n10. Innovation drives the modern economy.\n\n**4. Programming**\n1. Python is a popular coding language.\n2. Every program starts with a clear plan.\n3. Code is a set of instructions for computers.\n4. Bugs are errors inside a program's code.\n5. HTML creates the structure of a website.\n6. Variables store data for later use.\n7. Loops repeat tasks automatically.\n8. Algorithms solve specific problems efficiently.\n9. Good code is easy to read and maintain.\n10. Debugging is fixing mistakes in code.\n\n**5. Business**\n1. Business is about creating value for others.\n2. Marketing helps products reach more customers.\n3. Management is the art of leading teams.\n4. Startups are new companies with big ideas.\n5. Profit is the money left after expenses.\n6. A business plan is a roadmap for success.\n7. Customers are the most important part of business.\n8. Competition makes companies improve their products.\n9. Investors provide capital for new ventures.\n10. Hard work is key to building a company.\n\n**6. Psychology**\n1. Psychology studies how the human mind works.\n2. Motivation drives us to achieve our goals.\n3. Memory allows us to store our experiences.\n4. Emotions affect how we make decisions.\n5. Empathy helps us understand other people.\n6. Stress can impact our physical health.\n7. Habits shape our daily behavior patterns.\n8. Self-awareness is the start of personal growth.\n9. Learning is a lifelong brain process.\n10. Mental health is as important as physical health.\n\n**7. Finance & Economics**\n1. Finance is the management of money.\n2. Saving helps you prepare for the future.\n3. Inflation makes prices rise over time.\n4. Investing helps your money grow faster.\n5. A budget tracks your income and expenses.\n6. Banks keep our money safe and secure.\n7. Supply and demand determine market prices.\n8. Taxes fund important public services.\n9. Credit allows you to borrow money now.\n10. Economic growth benefits the whole society.\n\n**8. History**\n1. History teaches us about the past.\n2. Ancient civilizations built incredible monuments.\n3. Wars often changed national borders.\n4. Inventions have shaped human progress.\n5. Leaders influence the course of history.\n6. We learn from the mistakes of the past.\n7. Museums preserve our cultural heritage.\n8. Trade routes connected different continents.\n9. Books provide a record of our ancestors.\n10. History helps us understand the present.\n\n**9. Languages (English)**\n1. English is spoken all over the world.\n2. Grammar rules help us speak clearly.\n3. Vocabulary is the set of words we know.\n4. Reading improves your language skills fast.\n5. Practice is necessary to learn a language.\n6. Accents make every language unique.\n7. Writing expresses thoughts in a permanent way.\n8. Translation connects different cultures together.\n9. Listening helps you learn natural phrases.\n10. Language is the key to human connection.\n\n**10. Daily Life**\n1. Time management helps us be productive.\n2. Eating healthy gives us more energy.\n3. Good sleep improves our daily mood.\n4. Planning ahead reduces daily stress.\n5. Walking is a simple way to exercise.\n6. Reading books expands your imagination.\n7. Kindness improves our social relationships.\n8. Setting goals gives life clear direction.\n9. Solving problems builds our confidence.\n10. Each day is a new chance to learn.",
+      "thinkingTimeMs": 21770,
+      "tool_calls": [
+        {
+          "tool": "knowledge_retriever",
+          "detail": "Retrieved 2 chunks from Knowledge Base"
+        }
+      ],
+      "citations": [],
+      "model": "gemini-3.1-flash-lite",
+      "tokens": 1183,
+      "created_at": "2026-11-22T17:55:31.730Z"
+    },
+    {
+      "id": "msg_1795370140917_k1ukk",
+      "conversation_id": "conv_1795370032559_m98jn",
+      "role": "user",
+      "content": "ёк мавзу борку граматикадаги койдаку",
+      "created_at": "2026-11-22T17:55:40.917Z"
+    },
+    {
+      "id": "msg_1795370145436_zndog",
+      "conversation_id": "conv_1795370032559_m98jn",
+      "role": "assistant",
+      "content": "Тушундим, сизга инглиз тили грамматикасининг (English Grammar) энг асосий мавзулари бўйича содда ва тушунарли 10 та қоида ва мисоллар керак. \n\nМана, грамматиканинг асосий пойдеворлари:\n\n**1. Present Simple (Ҳозирги оддий замон)**\n*   **Қоида:** Доимий такрорланадиган иш-ҳаракатлар учун ишлатилади. He/she/it да феъл охирига -s қўшилади.\n*   **Мисол:** I drink water every day. (Мен ҳар куни сув ичаман.)\n\n**2. Present Continuous (Ҳозирги давомли замон)**\n*   **Қоида:** Ҳозирги лаҳзада содир бўлаётган иш учун \"to be\" + verb+ing ишлатилади.\n*   **Мисол:** She is reading a book now. (У ҳозир китоб ўқияпти.)\n\n**3. Past Simple (Ўтган оддий замон)**\n*   **Қоида:** Тугаган иш-ҳаракатни ифодалайди. Феълларга -ed қўшилади (нотўғри феъллар ўзгаради).\n*   **Мисол:** They played football yesterday. (Улар кеча футбол ўйнашди.)\n\n**4. Future Simple (Келаси оддий замон)**\n*   **Қоида:** Келажакдаги режа ёки қарор учун \"will\" ёрдамчи феъли ишлатилади.\n*   **Мисол:** I will call you tomorrow. (Мен сенга эртага қўнғироқ қиламан.)\n\n**5. To Be (Бўлмоқ феъли)**\n*   **Қоида:** Шахс ёки нарсанинг ҳолатини (кимлиги ёки қаердалигини) билдиради (am/is/are).\n*   **Мисол:** He is a doctor. (У шифокор.)\n\n**6. Present Perfect (Ҳозирги тугалланган замон)**\n*   **Қоида:** Натижаси ҳозир кўриниб турган ёки яқинда тугаган иш учун \"have/has\" + V3 (3-шакл) ишлатилади.\n*   **Мисол:** I have finished my homework. (Мен уй ишимни тугатиб бўлдим.)\n\n**7. Modal Verbs (Модал феъллар: Can, Must, Should)**\n*   **Қоида:** Имконият, мажбурият ёки маслаҳатни ифодалайди.\n*   **Мисол:** You can speak English. (Сен инглиз тилида гаплаша оласан.)\n\n**8. Personal Pronouns (Шахс олмошлари)**\n*   **Қоида:** Исм ўрнида ишлатиладиган сўзлар (I, you, he, she, it, we, they).\n*   **Мисол:** They are my friends. (Улар менинг дўстларим.)\n\n**9. Articles (Артикллар: a, an, the)**\n*   **Қоида:** От олдидан келиб, аниқ ёки ноаниқликни билдиради.\n*   **Мисол:** I saw a cat. The cat was black. (Мен мушук кўрдим. [Ўша] мушук қора эди.)\n\n**10. Questions (Сўроқ гаплар)**\n*   **Қоида:** Гап бошига ёрдамчи феъл (Do/Does/Did/Is/Are) чиқарилади.\n*   **Мисол:** Do you speak English? (Сен инглиз тилида гаплашасанми?)",
+      "thinkingTimeMs": 1798,
+      "tool_calls": [
+        {
+          "tool": "knowledge_retriever",
+          "detail": "Retrieved 2 chunks from Knowledge Base"
+        }
+      ],
+      "citations": [],
+      "model": "gemini-3.1-flash-lite",
+      "tokens": 544,
+      "created_at": "2026-11-22T17:55:45.436Z"
+    },
+    {
+      "id": "msg_1795370156972_oe0x0",
+      "conversation_id": "conv_1795370032559_m98jn",
+      "role": "user",
+      "content": "ошандан паст симлега гап тзб бер",
+      "created_at": "2026-11-22T17:55:56.972Z"
+    },
+    {
+      "id": "msg_1795370178813_fyet9",
+      "conversation_id": "conv_1795370032559_m98jn",
+      "role": "assistant",
+      "content": "Тушунарли. Юқоридаги 10 та грамматик қоиданинг ҳар бирига 1 тадан энг содда гап:\n\n1. **Present Simple**: I eat an apple. (Мен олма ейман.)\n2. **Present Continuous**: He is sleeping now. (У ҳозир ухлаяпти.)\n3. **Past Simple**: She went to school. (У мактабга борди.)\n4. **Future Simple**: I will buy a car. (Мен машина сотиб оламан.)\n5. **To Be**: They are happy. (Улар бахтли.)\n6. **Present Perfect**: We have done it. (Биз буни қилиб бўлдик.)\n7. **Modal Verbs**: You can swim. (Сен суза оласан.)\n8. **Pronouns**: He likes music. (У мусиқани ёқтиради.)\n9. **Articles**: This is a pen. (Бу ручка.)\n10. **Questions**: Are you ready? (Сен тайёрмисан?)",
+      "thinkingTimeMs": 21285,
+      "tool_calls": [
+        {
+          "tool": "knowledge_retriever",
+          "detail": "Retrieved 2 chunks from Knowledge Base"
+        }
+      ],
+      "citations": [],
+      "model": "gemini-3.1-flash-lite",
+      "tokens": 162,
+      "created_at": "2026-11-22T17:56:18.813Z"
+    },
+    {
+      "id": "msg_1795370422073_ptsus",
+      "conversation_id": "conv_1795370032559_m98jn",
+      "role": "user",
+      "content": "менга етчи енг коп йл умур корадигон хайвон кайси",
+      "created_at": "2026-11-22T18:00:22.073Z"
+    },
+    {
+      "id": "msg_1795370427279_ri2wm",
+      "conversation_id": "conv_1795370032559_m98jn",
+      "role": "assistant",
+      "content": "Дунёдаги энг узоқ умр кўрадиган ҳайвон — **Туритропсис дорни (Turritopsis dohrnii)** деб аталувчи медузадир. У \"ўлмас медуза\" ҳисобланади, чунки у қариганда ёки шикастланганда ўз ҳужайраларини ёш босқичга қайтариб, яна янгидан ўсишни бошлаши мумкин.\n\nАгар умртқали ҳайвонларни олсак:\n* **Гренландия акуласи (Greenland shark):** У 400 йилдан ортиқ умр кўриши мумкин. \n* **Гренландия кити (Bowhead whale):** Бу сутэмизувчи 200 йилдан ортиқ яшайди.",
+      "thinkingTimeMs": 4598,
+      "tool_calls": [
+        {
+          "tool": "knowledge_retriever",
+          "detail": "Retrieved 2 chunks from Knowledge Base"
+        }
+      ],
+      "citations": [],
+      "model": "gemini-3.1-flash-lite",
+      "tokens": 112,
+      "created_at": "2026-11-22T18:00:27.279Z"
+    }
+  ],
+  "user_memories": [
+    {
+      "id": "mem_1",
+      "user_id": "usr_nexora_admin",
+      "category": "preference",
+      "content": "User prefers concise, mathematically rigorous reasoning with clean TypeScript and Python code implementations.",
+      "importance": 5,
+      "verified": true,
+      "embedding": [
+        0.359211,
+        0,
+        0,
+        0.089803,
+        0.044901,
+        0,
+        0.089803,
+        0.044901,
+        0,
+        0,
+        0.044901,
+        0,
+        0.179605,
+        0.044901,
+        0.044901,
+        0.044901,
+        0.179605,
+        0.044901,
+        0.044901,
+        0,
+        0.134704,
+        0.044901,
+        0.044901,
+        0.044901,
+        0.134704,
+        0.044901,
+        0.089803,
+        0,
+        0.179605,
+        0.089803,
+        0.044901,
+        0.089803,
+        0.583717,
+        0.089803,
+        0.044901,
+        0.089803,
+        0.134704,
+        0.044901,
+        0,
+        0.044901,
+        0.314309,
+        0.179605,
+        0.044901,
+        0.089803,
+        0.224507,
+        0,
+        0,
+        0.044901,
+        0.179605,
+        0.089803,
+        0.044901,
+        0,
+        0,
+        0,
+        0.044901,
+        0,
+        0.044901,
+        0.044901,
+        0,
+        0.089803,
+        0.179605,
+        0,
+        0,
+        0.089803
+      ],
+      "created_at": "2026-11-22T17:53:24.258Z",
+      "updated_at": "2026-11-22T17:53:24.258Z"
+    },
+    {
+      "id": "mem_2",
+      "user_id": "usr_nexora_admin",
+      "category": "project",
+      "content": "Platform name is UmidjonAi with vector search, image creation, and global knowledge tools.",
+      "importance": 5,
+      "verified": true,
+      "embedding": [
+        0.287718,
+        0,
+        0.172631,
+        0.057544,
+        0,
+        0,
+        0.057544,
+        0.115087,
+        0.057544,
+        0.057544,
+        0.115087,
+        0,
+        0.115087,
+        0,
+        0.057544,
+        0,
+        0.172631,
+        0,
+        0.115087,
+        0,
+        0.115087,
+        0.057544,
+        0.172631,
+        0.057544,
+        0.230174,
+        0,
+        0.057544,
+        0.057544,
+        0.057544,
+        0,
+        0.057544,
+        0,
+        0.517892,
+        0.057544,
+        0.057544,
+        0,
+        0.230174,
+        0.057544,
+        0.115087,
+        0.172631,
+        0.230174,
+        0,
+        0,
+        0,
+        0.057544,
+        0.057544,
+        0,
+        0,
+        0.230174,
+        0,
+        0,
+        0.057544,
+        0.115087,
+        0.057544,
+        0.057544,
+        0,
+        0.230174,
+        0.057544,
+        0,
+        0.057544,
+        0.287718,
+        0.115087,
+        0.057544,
+        0.057544
+      ],
+      "created_at": "2026-11-22T17:53:24.258Z",
+      "updated_at": "2026-11-22T17:53:24.258Z"
+    },
+    {
+      "id": "mem_3",
+      "user_id": "usr_nexora_admin",
+      "category": "fact",
+      "content": "Multilingual support includes Uzbek Latin, Uzbek Cyrillic, English, and Russian with automatic language detection.",
+      "importance": 4,
+      "verified": true,
+      "embedding": [
+        0.476731,
+        0.095346,
+        0,
+        0,
+        0.143019,
+        0.095346,
+        0,
+        0,
+        0.143019,
+        0.047673,
+        0.095346,
+        0.095346,
+        0.095346,
+        0,
+        0.143019,
+        0,
+        0.143019,
+        0,
+        0,
+        0.047673,
+        0.095346,
+        0.095346,
+        0.095346,
+        0,
+        0.095346,
+        0.095346,
+        0.047673,
+        0.047673,
+        0.047673,
+        0.047673,
+        0.190693,
+        0.047673,
+        0.429058,
+        0,
+        0.047673,
+        0.047673,
+        0.286039,
+        0.047673,
+        0.047673,
+        0,
+        0.047673,
+        0,
+        0.095346,
+        0,
+        0.095346,
+        0.047673,
+        0.190693,
+        0.047673,
+        0.286039,
+        0,
+        0.143019,
+        0.047673,
+        0.143019,
+        0.095346,
+        0.095346,
+        0,
+        0.143019,
+        0.095346,
+        0.047673,
+        0.095346,
+        0.143019,
+        0.047673,
+        0.047673,
+        0.047673
+      ],
+      "created_at": "2026-11-22T17:53:24.258Z",
+      "updated_at": "2026-11-22T17:53:24.258Z"
+    }
+  ],
+  "uploaded_files": [
+    {
+      "id": "file_spec_1",
+      "user_id": "usr_nexora_admin",
+      "filename": "UmidjonAi_System_Architecture.md",
+      "file_type": "text/markdown",
+      "file_size": 4096,
+      "storage_path": "/data/uploads/UmidjonAi_System_Architecture.md",
+      "created_at": "2026-11-22T17:53:24.258Z"
+    }
+  ],
+  "documents": [
+    {
+      "id": "doc_spec_1",
+      "user_id": "usr_nexora_admin",
+      "file_id": "file_spec_1",
+      "title": "UmidjonAi System Specification & Architecture Whitepaper",
+      "content": "UmidjonAi is an advanced personal artificial intelligence platform built on full-stack architecture with cognitive reasoning, persistent database, vector embeddings, global knowledge retrieval, image generation, and autonomous task execution. Key subsystems include: 1. Multi-turn reasoning engine. 2. Knowledge Base with vector chunking. 3. Tool manager with human confirmation for destructive actions. 4. Code debugger and sandboxed runner.",
+      "meta_data": {
+        "pages": 1,
+        "author": "UmidjonAi Research"
+      },
+      "created_at": "2026-11-22T17:53:24.258Z"
+    }
+  ],
+  "document_chunks": [
+    {
+      "id": "chk_1",
+      "document_id": "doc_spec_1",
+      "chunk_index": 0,
+      "content": "UmidjonAi is an advanced personal artificial intelligence platform built on full-stack architecture with cognitive reasoning, persistent database, vector embeddings, global knowledge retrieval, image generation, and autonomous task execution.",
+      "token_count": 28,
+      "created_at": "2026-11-22T17:53:24.258Z"
+    },
+    {
+      "id": "chk_2",
+      "document_id": "doc_spec_1",
+      "chunk_index": 1,
+      "content": "Key subsystems include: 1. Multi-turn reasoning engine. 2. Knowledge Base with vector chunking. 3. Tool manager with human confirmation for destructive actions. 4. Code debugger and sandboxed runner.",
+      "token_count": 32,
+      "created_at": "2026-11-22T17:53:24.258Z"
+    }
+  ],
+  "embeddings": [
+    {
+      "id": "emb_chk_1",
+      "entity_type": "document_chunk",
+      "entity_id": "chk_1",
+      "vector": [
+        0.456318,
+        0.050702,
+        0,
+        0.050702,
+        0.050702,
+        0.050702,
+        0.101404,
+        0,
+        0.101404,
+        0,
+        0.050702,
+        0.101404,
+        0.050702,
+        0.101404,
+        0.202808,
+        0,
+        0,
+        0.050702,
+        0.050702,
+        0,
+        0.050702,
+        0.050702,
+        0,
+        0.050702,
+        0.101404,
+        0.050702,
+        0.050702,
+        0,
+        0.152106,
+        0.101404,
+        0.101404,
+        0,
+        0.50702,
+        0,
+        0.050702,
+        0.152106,
+        0.050702,
+        0.050702,
+        0.202808,
+        0,
+        0.152106,
+        0,
+        0.202808,
+        0.050702,
+        0.202808,
+        0,
+        0.101404,
+        0.101404,
+        0.202808,
+        0,
+        0.152106,
+        0,
+        0,
+        0,
+        0.050702,
+        0,
+        0.202808,
+        0.050702,
+        0.050702,
+        0,
+        0.101404,
+        0,
+        0.202808,
+        0
+      ],
+      "dimension": 64,
+      "created_at": "2026-11-22T17:53:24.258Z"
+    },
+    {
+      "id": "emb_chk_2",
+      "entity_type": "document_chunk",
+      "entity_id": "chk_2",
+      "vector": [
+        0.373544,
+        0.062257,
+        0.124515,
+        0,
+        0.186772,
+        0,
+        0.124515,
+        0.124515,
+        0.062257,
+        0.062257,
+        0.249029,
+        0,
+        0.124515,
+        0.124515,
+        0.124515,
+        0,
+        0.186772,
+        0,
+        0.186772,
+        0,
+        0.062257,
+        0.062257,
+        0,
+        0.062257,
+        0.062257,
+        0.124515,
+        0.186772,
+        0.062257,
+        0.249029,
+        0,
+        0.186772,
+        0.062257,
+        0.435801,
+        0.124515,
+        0.062257,
+        0,
+        0.124515,
+        0,
+        0,
+        0,
+        0.186772,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0.124515,
+        0,
+        0.186772,
+        0.124515,
+        0.062257,
+        0,
+        0.062257,
+        0.124515,
+        0.124515,
+        0,
+        0.124515,
+        0,
+        0.124515,
+        0.124515,
+        0.062257,
+        0,
+        0,
+        0.062257
+      ],
+      "dimension": 64,
+      "created_at": "2026-11-22T17:53:24.258Z"
+    }
+  ],
+  "ai_tasks": [
+    {
+      "id": "task_demo_1",
+      "user_id": "usr_nexora_admin",
+      "title": "Analyze market trends and draft executive summary",
+      "status": "completed",
+      "plan": [
+        {
+          "step": 1,
+          "action": "Query Knowledge Base for market datasets",
+          "tool": "knowledge_search",
+          "status": "completed",
+          "detail": "Retrieved 4 relevant data records."
+        },
+        {
+          "step": 2,
+          "action": "Execute statistical calculations",
+          "tool": "calculator",
+          "status": "completed",
+          "detail": "Computed growth velocity at 28.4% YoY."
+        },
+        {
+          "step": 3,
+          "action": "Synthesize executive summary and audit findings",
+          "tool": "ai_reasoner",
+          "status": "completed",
+          "detail": "Produced 3-paragraph executive brief."
+        }
+      ],
+      "result": "Analysis successfully finalized with verified statistical metrics and citations.",
+      "created_at": "2026-11-22T17:53:24.258Z",
+      "updated_at": "2026-11-22T17:53:24.258Z"
+    }
+  ],
+  "agent_execution_logs": [
+    {
+      "id": "log_1",
+      "task_id": "task_demo_1",
+      "step_number": 1,
+      "action": "knowledge_search",
+      "input_data": {
+        "query": "market trends 2026"
+      },
+      "output_data": {
+        "matches": 2,
+        "confidence": 0.94
+      },
+      "status": "success",
+      "timestamp": "2026-11-22T17:53:24.258Z"
+    },
+    {
+      "id": "log_2",
+      "task_id": "task_demo_1",
+      "step_number": 2,
+      "action": "calculator",
+      "input_data": {
+        "expr": "(128.4 - 100) / 100 * 100"
+      },
+      "output_data": {
+        "result": 28.4
+      },
+      "status": "success",
+      "timestamp": "2026-11-22T17:53:24.258Z"
+    }
+  ],
+  "tool_permissions": [
+    {
+      "id": "perm_1",
+      "user_id": "usr_nexora_admin",
+      "tool_name": "web_search",
+      "is_enabled": true,
+      "requires_confirmation": false,
+      "created_at": "2026-11-22T17:53:24.258Z"
+    },
+    {
+      "id": "perm_2",
+      "user_id": "usr_nexora_admin",
+      "tool_name": "code_runner",
+      "is_enabled": true,
+      "requires_confirmation": false,
+      "created_at": "2026-11-22T17:53:24.258Z"
+    },
+    {
+      "id": "perm_3",
+      "user_id": "usr_nexora_admin",
+      "tool_name": "knowledge_retriever",
+      "is_enabled": true,
+      "requires_confirmation": false,
+      "created_at": "2026-11-22T17:53:24.258Z"
+    },
+    {
+      "id": "perm_4",
+      "user_id": "usr_nexora_admin",
+      "tool_name": "database_query",
+      "is_enabled": true,
+      "requires_confirmation": true,
+      "created_at": "2026-11-22T17:53:24.258Z"
+    },
+    {
+      "id": "perm_5",
+      "user_id": "usr_nexora_admin",
+      "tool_name": "file_system_write",
+      "is_enabled": true,
+      "requires_confirmation": true,
+      "created_at": "2026-11-22T17:53:24.258Z"
+    }
+  ],
+  "user_settings": [
+    {
+      "id": "set_1",
+      "user_id": "usr_nexora_admin",
+      "theme": "dark",
+      "language": "en",
+      "auto_memory": true,
+      "voice_speed": 1,
+      "voice_pitch": 1,
+      "notification_enabled": true,
+      "created_at": "2026-11-22T17:53:24.258Z"
+    }
+  ],
+  "model_configurations": [
+    {
+      "id": "mcfg_1",
+      "user_id": "usr_nexora_admin",
+      "provider": "Google AI Studio",
+      "model_name": "gemini-4-hydrogen",
+      "thinking_level": "MEDIUM",
+      "system_prompt": "You are UmidjonAi, a universal expert AI assistant across science, technology, coding, finance, law, history, languages, and daily life with rigorous reasoning and fact verification.",
+      "max_tokens": 8192,
+      "created_at": "2026-11-22T17:53:24.258Z"
+    }
+  ],
+  "usage_statistics": [
+    {
+      "id": "stat_1",
+      "user_id": "usr_nexora_admin",
+      "prompt_tokens": 24119,
+      "candidate_tokens": 41753,
+      "total_requests": 55,
+      "date": "2026-11-22"
+    }
+  ],
+  "authentication_sessions": [
+    {
+      "id": "sess_1",
+      "user_id": "usr_nexora_admin",
+      "session_token": "nexora_auth_token_root_session",
+      "ip_address": "127.0.0.1",
+      "expires_at": "2026-12-22T17:53:24.259Z",
+      "created_at": "2026-11-22T17:53:24.258Z"
+    }
+  ],
+  "knowledge_sources": [
+    {
+      "id": "src_wikipedia",
+      "key": "wikipedia",
+      "name": "Wikipedia Global Encyclopedia",
+      "category": "encyclopedia",
+      "source_type": "Multilingual Encyclopedia (UZ / EN / RU)",
+      "coverage": "63M+ Articles in 300+ Languages",
+      "endpoint": "https://*.wikipedia.org/w/api.php",
+      "rate_limit": "200 req/min",
+      "status": "online",
+      "last_verified": "2026-11-22T18:40:08.540Z"
+    },
+    {
+      "id": "src_wikidata",
+      "key": "wikidata",
+      "name": "Wikidata Knowledge Graph",
+      "category": "encyclopedia",
+      "source_type": "Structured Semantic Entities",
+      "coverage": "110M+ Structured Knowledge Items",
+      "endpoint": "https://www.wikidata.org/w/api.php",
+      "rate_limit": "Unlimited",
+      "status": "online",
+      "last_verified": "2026-11-22T18:40:08.540Z"
+    },
+    {
+      "id": "src_openalex",
+      "key": "openalex",
+      "name": "OpenAlex Global Research Index",
+      "category": "academic",
+      "source_type": "Worldwide Academic Graph",
+      "coverage": "250M+ Papers, Authors & Citations",
+      "endpoint": "https://api.openalex.org/works",
+      "rate_limit": "10 req/s",
+      "status": "online",
+      "last_verified": "2026-11-22T18:40:08.540Z"
+    },
+    {
+      "id": "src_arxiv",
+      "key": "arxiv",
+      "name": "arXiv Scientific Preprints",
+      "category": "academic",
+      "source_type": "Physics, Math, CS & AI Preprints",
+      "coverage": "2.5M+ Open Scientific E-Prints",
+      "endpoint": "https://export.arxiv.org/api/query",
+      "rate_limit": "1 req/3s",
+      "status": "online",
+      "last_verified": "2026-11-22T18:40:08.540Z"
+    },
+    {
+      "id": "src_crossref",
+      "key": "crossref",
+      "name": "Crossref Scholarly DOI Registry",
+      "category": "academic",
+      "source_type": "Peer-Reviewed Journals & DOIs",
+      "coverage": "155M+ Indexed Academic Works",
+      "endpoint": "https://api.crossref.org/works",
+      "rate_limit": "50 req/s",
+      "status": "online",
+      "last_verified": "2026-11-22T18:40:08.540Z"
+    },
+    {
+      "id": "src_pubmed",
+      "key": "pubmed",
+      "name": "PubMed / NIH Medical Library",
+      "category": "medical",
+      "source_type": "Biomedical & Clinical Literature",
+      "coverage": "37M+ Medical & Life Science Citations",
+      "endpoint": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils",
+      "rate_limit": "3 req/s",
+      "status": "online",
+      "last_verified": "2026-11-22T18:40:08.540Z"
+    },
+    {
+      "id": "src_doaj",
+      "key": "doaj",
+      "name": "DOAJ Open Access Journals",
+      "category": "academic",
+      "source_type": "Global Open Access Journals",
+      "coverage": "20,000+ Peer-Reviewed Journals",
+      "endpoint": "https://doaj.org/api/search/articles",
+      "rate_limit": "2 req/s",
+      "status": "online",
+      "last_verified": "2026-11-22T18:40:08.540Z"
+    },
+    {
+      "id": "src_worldbank",
+      "key": "worldbank",
+      "name": "The World Bank Open Data",
+      "category": "economics",
+      "source_type": "Macroeconomic & Development Stats",
+      "coverage": "217 Economies · 1,400+ Indicators",
+      "endpoint": "https://api.worldbank.org/v2",
+      "rate_limit": "Unlimited",
+      "status": "online",
+      "last_verified": "2026-11-22T18:40:08.540Z"
+    },
+    {
+      "id": "src_countries",
+      "key": "countries",
+      "name": "REST Countries Global Registry",
+      "category": "geography",
+      "source_type": "Sovereign Nations & Demographics",
+      "coverage": "250 Countries & Territories",
+      "endpoint": "https://restcountries.com/v3.1",
+      "rate_limit": "Unlimited",
+      "status": "online",
+      "last_verified": "2026-11-22T18:40:08.540Z"
+    },
+    {
+      "id": "src_geography",
+      "key": "geography",
+      "name": "Open-Meteo Geo & Climate",
+      "category": "geography",
+      "source_type": "World Cities, Elevation & Weather",
+      "coverage": "Global Geocoding + Live Telemetry",
+      "endpoint": "https://geocoding-api.open-meteo.com/v1",
+      "rate_limit": "10,000 req/day",
+      "status": "online",
+      "last_verified": "2026-11-22T18:40:08.540Z"
+    },
+    {
+      "id": "src_openlibrary",
+      "key": "openlibrary",
+      "name": "Open Library (Internet Archive)",
+      "category": "books",
+      "source_type": "Worldwide Books & Authors Catalog",
+      "coverage": "30M+ Books, ISBNs & Editions",
+      "endpoint": "https://openlibrary.org/search.json",
+      "rate_limit": "100 req/5min",
+      "status": "online",
+      "last_verified": "2026-11-22T18:40:08.540Z"
+    },
+    {
+      "id": "src_github",
+      "key": "github",
+      "name": "GitHub Open Source Registry",
+      "category": "code",
+      "source_type": "Global Software & Codebases",
+      "coverage": "420M+ Repositories Worldwide",
+      "endpoint": "https://api.github.com/search/repositories",
+      "rate_limit": "60 req/hr unauth",
+      "status": "online",
+      "last_verified": "2026-11-22T18:40:08.540Z"
+    },
+    {
+      "id": "src_nasa",
+      "key": "nasa",
+      "name": "NASA Open Science Archive",
+      "category": "space",
+      "source_type": "Space Missions & Astronomy Data",
+      "coverage": "140,000+ Official NASA Records",
+      "endpoint": "https://images-api.nasa.gov/search",
+      "rate_limit": "Unlimited",
+      "status": "online",
+      "last_verified": "2026-11-22T18:40:08.540Z"
+    },
+    {
+      "id": "src_technews",
+      "key": "technews",
+      "name": "Hacker News Engineering Index",
+      "category": "tech",
+      "source_type": "Global Tech & AI Discussions",
+      "coverage": "40M+ Tech Stories & Threads",
+      "endpoint": "https://hn.algolia.com/api/v1/search",
+      "rate_limit": "10,000 req/hr",
+      "status": "online",
+      "last_verified": "2026-11-22T18:40:08.540Z"
+    },
+    {
+      "id": "src_biodiversity",
+      "key": "biodiversity",
+      "name": "GBIF Global Biodiversity",
+      "category": "biodiversity",
+      "source_type": "World Species & Taxonomy Index",
+      "coverage": "2.9B+ Species Occurrence Records",
+      "endpoint": "https://api.gbif.org/v1/species/search",
+      "rate_limit": "Unlimited",
+      "status": "online",
+      "last_verified": "2026-11-22T18:40:08.540Z"
+    },
+    {
+      "id": "src_stackoverflow",
+      "key": "stackoverflow",
+      "name": "StackOverflow Engineering Q&A",
+      "category": "code",
+      "source_type": "Global Developer Solutions & Bugs",
+      "coverage": "24M+ Verified Programming Answers",
+      "endpoint": "https://api.stackexchange.com/2.3",
+      "rate_limit": "300 req/day unauth",
+      "status": "online",
+      "last_verified": "2026-11-22T18:40:08.540Z"
+    },
+    {
+      "id": "src_finance",
+      "key": "finance",
+      "name": "Global FX & Crypto Markets",
+      "category": "economics",
+      "source_type": "Live UZS / USD / EUR / RUB & Crypto",
+      "coverage": "160+ World Currencies + CoinGecko",
+      "endpoint": "https://open.er-api.com/v6/latest/USD",
+      "rate_limit": "Unlimited",
+      "status": "online",
+      "last_verified": "2026-11-22T18:40:08.540Z"
+    },
+    {
+      "id": "src_dictionary",
+      "key": "dictionary",
+      "name": "Global Dictionary & Linguistics",
+      "category": "encyclopedia",
+      "source_type": "Lexical Definitions & Phonetics",
+      "coverage": "Complete English Lexicon & IPA",
+      "endpoint": "https://api.dictionaryapi.dev/api/v2",
+      "rate_limit": "Unlimited",
+      "status": "online",
+      "last_verified": "2026-11-22T18:40:08.540Z"
+    },
+    {
+      "id": "src_cbu",
+      "key": "cbu",
+      "name": "Central Bank of Uzbekistan (CBU.uz)",
+      "category": "economics",
+      "source_type": "Official UZS Daily Exchange Rates",
+      "coverage": "USD, EUR, RUB, GBP, CNY, KZT & 70+ Currencies",
+      "endpoint": "https://cbu.uz/uz/arkhiv-kursov-valyut/json/",
+      "rate_limit": "Unlimited",
+      "status": "online",
+      "last_verified": "2026-11-22T18:40:08.540Z"
+    },
+    {
+      "id": "src_clinicaltrials",
+      "key": "clinicaltrials",
+      "name": "NIH ClinicalTrials.gov Registry",
+      "category": "medical",
+      "source_type": "Global Clinical Studies & Protocols",
+      "coverage": "500,000+ Global Clinical Trials",
+      "endpoint": "https://clinicaltrials.gov/api/v2/studies",
+      "rate_limit": "Unlimited",
+      "status": "online",
+      "last_verified": "2026-11-22T18:40:08.540Z"
+    },
+    {
+      "id": "src_osm",
+      "key": "osm",
+      "name": "OpenStreetMap Nominatim Geo",
+      "category": "geography",
+      "source_type": "Worldwide Places, Landmarks & Addresses",
+      "coverage": "Global Planet OpenStreetMap Index",
+      "endpoint": "https://nominatim.openstreetmap.org/search",
+      "rate_limit": "1 req/s",
+      "status": "online",
+      "last_verified": "2026-11-22T18:40:08.540Z"
+    },
+    {
+      "id": "src_archive",
+      "key": "archive",
+      "name": "Internet Archive Global Library",
+      "category": "books",
+      "source_type": "Historical Texts, Manuscripts & Media",
+      "coverage": "40M+ Books, Historical Texts & Audio",
+      "endpoint": "https://archive.org/advancedsearch.php",
+      "rate_limit": "Unlimited",
+      "status": "online",
+      "last_verified": "2026-11-22T18:40:08.540Z"
+    },
+    {
+      "id": "src_npm",
+      "key": "npm",
+      "name": "NPM JavaScript & TypeScript Registry",
+      "category": "code",
+      "source_type": "Global JS / TS Packages & Docs",
+      "coverage": "2.5M+ Open-Source Packages",
+      "endpoint": "https://registry.npmjs.org/-/v1/search",
+      "rate_limit": "Unlimited",
+      "status": "online",
+      "last_verified": "2026-11-22T18:40:08.540Z"
+    },
+    {
+      "id": "src_pypi",
+      "key": "pypi",
+      "name": "PyPI Python Package Index",
+      "category": "code",
+      "source_type": "Official Python Libraries & Releases",
+      "coverage": "550,000+ Python Packages",
+      "endpoint": "https://pypi.org/pypi/{pkg}/json",
+      "rate_limit": "Unlimited",
+      "status": "online",
+      "last_verified": "2026-11-22T18:40:08.540Z"
+    },
+    {
+      "id": "src_alquran",
+      "key": "alquran",
+      "name": "AlQuran Cloud Verified Registry",
+      "category": "books",
+      "source_type": "Quranic Text & Translations (UZ/EN/AR)",
+      "coverage": "114 Surahs · 6,236 Ayahs Verified",
+      "endpoint": "https://api.alquran.cloud/v1",
+      "rate_limit": "Unlimited",
+      "status": "online",
+      "last_verified": "2026-11-22T18:40:08.540Z"
+    }
+  ],
+  "search_history": [
+    {
+      "id": "sh_1",
+      "user_id": "usr_nexora_admin",
+      "query": "Quantum Computing and Fault Tolerance",
+      "sources_queried": [
+        "Wikipedia",
+        "arXiv",
+        "OpenAlex"
+      ],
+      "results_count": 5,
+      "created_at": "2026-11-22T17:53:24.258Z"
+    }
+  ],
+  "audit_logs": [
+    {
+      "id": "audit_1",
+      "user_id": "usr_nexora_admin",
+      "action": "SYSTEM_BOOT",
+      "resource": "UMIDJONAI_RELATIONAL_PGVECTOR_ENGINE",
+      "ip_address": "127.0.0.1",
+      "status": "success",
+      "timestamp": "2026-11-22T17:53:24.258Z"
+    }
+  ]
+}

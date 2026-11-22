@@ -1,9 +1,9 @@
 import 'dotenv/config';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import * as esbuild from 'esbuild';
-import { db } from './db.js';
-import { cyrillicToUzbekLatin, executeGlobalSearch, translateQueryToEnglishFree } from './global_search.js';
-import { SPECIALIZED_AGENTS } from './agents.js';
+import { db } from './db.ts';
+import { cyrillicToUzbekLatin, executeGlobalSearch, translateQueryToEnglishFree } from './global_search.ts';
+import { SPECIALIZED_AGENTS } from './agents.ts';
 
 export const DEFAULT_MODEL = 'gemini-4-hydrogen';
 export const FAST_MODEL = 'gemini-3.1-flash-lite';

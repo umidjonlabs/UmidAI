@@ -888,6 +888,14 @@ class DatabaseEngine {
     }, 150);
   }
 
+  public flush() {
+    if (this.saveTimeout) {
+      clearTimeout(this.saveTimeout);
+      this.saveTimeout = null;
+    }
+    this.saveDirect(this.data);
+  }
+
   public getRawData(): DBData {
     return this.data;
   }

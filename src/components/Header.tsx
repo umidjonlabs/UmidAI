@@ -259,15 +259,70 @@ export const Header: React.FC<HeaderProps> = ({
           <PanelLeft className="w-4 h-4" />
         </button>
 
-        <div className="relative" ref={menuRef}>
+        <div className="relative flex items-center gap-2 min-w-0" ref={menuRef}>
           <button
             type="button"
             onClick={() => setModelMenuOpen((prev) => !prev)}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 text-[var(--text-primary)] transition-colors whitespace-nowrap shrink-0"
+            className="flex items-center gap-2 px-3 py-1.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 text-[var(--text-primary)] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
           >
             <span className="font-display font-semibold text-sm tracking-tight">{activeMode.title}</span>
             <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)]" />
           </button>
+
+          {activeView !== 'chat' && (
+            <div className="hidden sm:flex items-center gap-2 text-xs text-[var(--text-muted)] whitespace-nowrap shrink-0">
+              <span aria-hidden="true">/</span>
+              <span className="font-medium text-[var(--text-primary)]">
+                {activeView === 'research'
+                  ? lang === 'uz_latn'
+                    ? 'Jahon bazalari'
+                    : lang === 'uz_cyrl'
+                    ? 'Жаҳон базалари'
+                    : lang === 'ru'
+                    ? 'Базы мира'
+                    : 'World DBs'
+                  : activeView === 'agent'
+                  ? lang === 'uz_latn'
+                    ? 'Agentlar studiyasi'
+                    : lang === 'uz_cyrl'
+                    ? 'Агентлар студияси'
+                    : lang === 'ru'
+                    ? 'Студия агентов'
+                    : 'Agents Studio'
+                  : activeView === 'knowledge'
+                  ? lang === 'uz_latn'
+                    ? 'Bilimlar bazasi'
+                    : lang === 'uz_cyrl'
+                    ? 'Билимлар базаси'
+                    : lang === 'ru'
+                    ? 'База знаний'
+                    : 'Knowledge Base'
+                  : activeView === 'memory'
+                  ? lang === 'uz_latn'
+                    ? 'Semantik xotira'
+                    : lang === 'uz_cyrl'
+                    ? 'Семантик хотира'
+                    : lang === 'ru'
+                    ? 'Семантическая память'
+                    : 'Semantic Memory'
+                  : activeView === 'code'
+                  ? lang === 'uz_latn'
+                    ? 'Kod Laboratoriyasi'
+                    : lang === 'uz_cyrl'
+                    ? 'Код Лабораторияси'
+                    : lang === 'ru'
+                    ? 'Код Лаб'
+                    : 'Coding Lab'
+                  : lang === 'uz_latn'
+                  ? 'Maʼlumotlar bazasi'
+                  : lang === 'uz_cyrl'
+                  ? 'Маълумотлар базаси'
+                  : lang === 'ru'
+                  ? 'База данных'
+                  : 'Database'}
+              </span>
+            </div>
+          )}
 
           {modelMenuOpen && (
             <div className="absolute left-0 mt-1.5 w-80 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-xl p-1.5 z-50">

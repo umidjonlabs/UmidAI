@@ -359,6 +359,10 @@ html[data-surface="crisp"] {
   backdrop-filter: blur(var(--ui-surface-blur));
 }
 
+.ui-card-interactive {
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
