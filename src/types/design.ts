@@ -14,7 +14,11 @@ export type DesignPresetId =
   | 'aurora_teal'
   | 'solar_gold'
   | 'ocean_deep'
-  | 'lavender_silk';
+  | 'lavender_silk'
+  | 'champagne_atelier'
+  | 'monolith_zinc'
+  | 'imperial_emerald'
+  | 'cyber_indigo';
 
 export type BackdropStyle =
   | 'orbital_brand'
@@ -29,6 +33,10 @@ export type BackdropStyle =
   | 'sacred_geometry'
   | 'starfield_mesh'
   | 'blueprint_studio'
+  | 'kinetic_ribbons'
+  | 'isometric_cubes'
+  | 'harmonic_waves'
+  | 'horizon_aurora'
   | 'minimal_watermark'
   | 'minimal_clean';
 
@@ -252,6 +260,66 @@ export const BACKDROP_STYLES: BackdropStyleDefinition[] = [
     },
   },
   {
+    id: 'kinetic_ribbons',
+    names: {
+      uz_latn: 'Ipak Nurlari',
+      uz_cyrl: 'Ипак Нурлари',
+      ru: 'Шёлковые ленты',
+      en: 'Silk Light Ribbons',
+    },
+    descriptions: {
+      uz_latn: 'Silliq siljiydigan ipak yorugʻlik lentalari',
+      uz_cyrl: 'Силлиқ силжийдиган ипак ёруғлик ленталари',
+      ru: 'Плавные скользящие световые ленты',
+      en: 'Fluid diagonal silk ribbons in motion',
+    },
+  },
+  {
+    id: 'isometric_cubes',
+    names: {
+      uz_latn: 'Izometrik Toʻr',
+      uz_cyrl: 'Изометрик Тўр',
+      ru: 'Изометрическая сетка',
+      en: 'Isometric Lattice',
+    },
+    descriptions: {
+      uz_latn: 'Mayin suzuvchi geometrik romb chizmalari',
+      uz_cyrl: 'Майин сузувчи геометрик ромб чизмалари',
+      ru: 'Плывущая геометрическая изометрия',
+      en: 'Slow-panning architectural diamond lattice',
+    },
+  },
+  {
+    id: 'harmonic_waves',
+    names: {
+      uz_latn: 'Garmonik Toʻlqin',
+      uz_cyrl: 'Гармоник Тўлқин',
+      ru: 'Гармонические волны',
+      en: 'Harmonic Sine Waves',
+    },
+    descriptions: {
+      uz_latn: 'Tinch oquvchi vektor sinusoida toʻlqinlari',
+      uz_cyrl: 'Тинч оқувчи вектор синусоида тўлқинлари',
+      ru: 'Плавные векторные синусоиды света',
+      en: 'Layered flowing harmonic frequency curves',
+    },
+  },
+  {
+    id: 'horizon_aurora',
+    names: {
+      uz_latn: 'Ufq Shafaqi',
+      uz_cyrl: 'Уфқ Шафағи',
+      ru: 'Горизонт сияния',
+      en: 'Horizon Glow & Dial',
+    },
+    descriptions: {
+      uz_latn: 'Ufqdagi iliq shafaq va sokin aylanish',
+      uz_cyrl: 'Уфқдаги илиқ шафақ ва сокин айланиш',
+      ru: 'Свечение горизонта и плавный компас',
+      en: 'Elevated horizon luminescence + studio dial',
+    },
+  },
+  {
     id: 'minimal_watermark',
     names: {
       uz_latn: 'Sokin UmidjonAi',
@@ -413,7 +481,7 @@ export const DESIGN_PRESETS: DesignPresetDefinition[] = [
   {
     id: 'cyber_matrix',
     mode: 'dark',
-    fontLabel: 'Space Grotesk · DM Sans',
+    fontLabel: 'Bricolage · DM Sans',
     swatches: ['#070a0f', '#0f1724', '#06b6d4'],
     names: {
       uz_latn: 'Kiber Terminal',
@@ -503,7 +571,7 @@ export const DESIGN_PRESETS: DesignPresetDefinition[] = [
   {
     id: 'aurora_teal',
     mode: 'dark',
-    fontLabel: 'Space Grotesk · Manrope',
+    fontLabel: 'Bricolage · Manrope',
     swatches: ['#081418', '#0f2329', '#2dd4bf'],
     names: {
       uz_latn: 'Avrora Firuza',
@@ -570,6 +638,78 @@ export const DESIGN_PRESETS: DesignPresetDefinition[] = [
       uz_cyrl: 'Енгил бинафша ипак ва тиниқ оқ',
       ru: 'Нежная лаванда и шёлковый свет',
       en: 'Airy lavender silk with royal violet ink',
+    },
+  },
+  {
+    id: 'champagne_atelier',
+    mode: 'light',
+    fontLabel: 'Playfair · Lora',
+    swatches: ['#faf6ef', '#efe7da', '#9a3412'],
+    names: {
+      uz_latn: 'Shampan Atelye',
+      uz_cyrl: 'Шампан Ателье',
+      ru: 'Шампань Ателье',
+      en: 'Champagne Atelier',
+    },
+    descriptions: {
+      uz_latn: 'Hashamatli fil suyagi va mis urgʻu',
+      uz_cyrl: 'Ҳашаматли фил суяги ва мис урғу',
+      ru: 'Тёплая слоновая кость и медь',
+      en: 'Warm champagne ivory with burnished copper',
+    },
+  },
+  {
+    id: 'monolith_zinc',
+    mode: 'dark',
+    fontLabel: 'Bricolage · Plus Jakarta',
+    swatches: ['#0e1013', '#171a20', '#14b8a6'],
+    names: {
+      uz_latn: 'Monolit Titan',
+      uz_cyrl: 'Монолит Титан',
+      ru: 'Монолит Титан',
+      en: 'Monolith Titanium',
+    },
+    descriptions: {
+      uz_latn: 'Mat titan kulrang va firuza urgʻu',
+      uz_cyrl: 'Мат титан кулранг ва фируза урғу',
+      ru: 'Матовый титан и бирюзовая точность',
+      en: 'Architectural titanium steel & crisp teal',
+    },
+  },
+  {
+    id: 'imperial_emerald',
+    mode: 'light',
+    fontLabel: 'Outfit · Manrope',
+    swatches: ['#f4f9f6', '#ffffff', '#047857'],
+    names: {
+      uz_latn: 'Zumrad Saroy',
+      uz_cyrl: 'Зумрад Сарой',
+      ru: 'Изумрудный Дворец',
+      en: 'Imperial Sage',
+    },
+    descriptions: {
+      uz_latn: 'Tiniq oq va sokin zumrad uygʻunligi',
+      uz_cyrl: 'Тиниқ оқ ва сокин зумрад уйғунлиги',
+      ru: 'Чистый белый лист и глубокий изумруд',
+      en: 'Crisp alabaster & sovereign botanical green',
+    },
+  },
+  {
+    id: 'cyber_indigo',
+    mode: 'dark',
+    fontLabel: 'Bricolage · Manrope',
+    swatches: ['#090c1a', '#11162e', '#6366f1'],
+    names: {
+      uz_latn: 'Kiber Indigo',
+      uz_cyrl: 'Кибер Индиго',
+      ru: 'Кибер Индиго',
+      en: 'Cyber Indigo',
+    },
+    descriptions: {
+      uz_latn: 'Tun koʻki va elektr indigo studiyasi',
+      uz_cyrl: 'Тун кўки ва электр индиго студияси',
+      ru: 'Полночный индиго для инженеров',
+      en: 'Midnight studio ink & luminous indigo',
     },
   },
 ];

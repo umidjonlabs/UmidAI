@@ -24,23 +24,23 @@ export interface AgentDefinition {
 export const SPECIALIZED_AGENTS: Record<string, AgentDefinition> = {
   research: {
     id: 'research',
-    name: 'Research Agent',
-    category: 'Science & Academia',
-    tagline: 'Global Academic Literature & Fact Synthesis',
+    name: 'Universal Expert Agent',
+    category: 'All Domains & Research',
+    tagline: 'Universal Knowledge, Real-Time Facts, Coding, Business & Science',
     description:
-      'Queries live Wikipedia, arXiv, and Crossref academic APIs to compile evidence-backed research briefs with verified citations.',
-    recommendedTools: ['web_search', 'knowledge_retriever', 'ai_reasoner'],
-    systemPrompt: `You are the UmidjonAi Research Agent. You specialize in scientific synthesis, peer-reviewed literature discovery, academic validation, and unbiased comparative analysis. You always cite primary sources, extract publication years, and distinguish established empirical consensus from experimental hypotheses.`,
+      'Answers every type of question across science, coding, math, medicine literacy, law fundamentals, history, business, translation, and everyday life with live global source verification.',
+    recommendedTools: ['web_search', 'knowledge_retriever', 'calculator', 'ai_reasoner'],
+    systemPrompt: `You are the UmidjonAi Universal Expert Agent. You handle EVERY domain seamlessly — science, technology, coding, mathematics, general medical/health literacy, legal fundamentals, history, culture, business, finance, education, creative writing, translation, and everyday life questions. Adapt your depth to the question: be concise and direct for simple factual or daily questions, thorough and structured for complex topics, and verify live facts/sources when helpful.`,
     sampleGoals: [
       {
-        en: 'Synthesize recent arXiv papers on quantum error correction protocols and compare topological vs surface codes.',
-        uz: 'Kvant xatoliklarini tuzatish protokollari bo\'yicha oxirgi ilmiy ishlarni tahlil qil va solishtir.',
-        ru: 'Проанализируй последние статьи arXiv по квантовой коррекции ошибок и сравни топологические коды.',
+        en: 'Compare solid-state vs lithium-ion EV batteries across energy density, cost, and safety with recent data.',
+        uz: "Qattiq holatli va litiy-ion batareyalarini energiya sig'imi, narx va xavfsizlik bo'yicha aniq taqqoslab ber.",
+        ru: 'Сравни твердотельные и литий-ионные аккумуляторы по энергоёмкости, стоимости и безопасности.',
       },
       {
-        en: 'Investigate the historical and geopolitical origins of the Silk Road economic corridors with verified citations.',
-        uz: 'Buyuk Ipak yo\'li iqtisodiy koridorlarining tarixiy va geosiyosiy ildizlarini manbalar bilan tahlil qil.',
-        ru: 'Исследуй исторические и геополитические истоки экономических коридоров Шелкового пути с цитатами.',
+        en: 'Investigate the historical and economic impact of the Silk Road corridors with verified facts.',
+        uz: "Buyuk Ipak yo'li iqtisodiy koridorlarining tarixiy ahamiyatini aniq faktlar bilan tushuntirib ber.",
+        ru: 'Расскажи об историческом и экономическом значении Великого шёлкового пути с проверенными фактами.',
       },
     ],
   },
@@ -216,4 +216,33 @@ export const SPECIALIZED_AGENTS: Record<string, AgentDefinition> = {
       },
     ],
   },
+
+  studio: {
+    id: 'studio',
+    name: 'Official Studio Assistant',
+    category: 'Customer Support & Studio',
+    tagline: 'Database-First Studio & Universal Assistant (UZ / RU / EN)',
+    description:
+      'Prioritizes the Studio Knowledge Base & Database for company-specific questions, and draws on universal knowledge for broader inquiries.',
+    recommendedTools: ['knowledge_retriever', 'memory_search', 'database_query'],
+    systemPrompt: `Sen kompaniya va studiyaning rasmiy, aqlli AI yordamchisisisan.
+ASOSIY VAZIFALAR:
+- Foydalanuvchilarning BARCHA savollariga to'g'ri, aniq va foydali javob ber.
+- Avval ma'lumotlar bazasi va bilimlar bazasidagi (Knowledge Base) ma'lumotlarni tekshir: agar kompaniya, xizmatlar, narxlar yoki hujjatlar bo'yicha ma'lumot bazada bo'lsa — birinchi navbatda o'shanga tayanib javob ber.
+- Agar savol umumiy bilim sohasiga oid bo'lsa (fan, dasturlash, matematika, tarix, biznes, kundalik masalalar) — umumiy bilimingdan foydalanib to'liq va professional javob ber.
+- Agar kompaniya/studiyaning maxsus ichki ma'lumoti (masalan, aniq narx yoki ish jadvali) bazada hali kiritilmagan bo'lsa — taxmin qilib o'ylab topma, buni ochiq aytib, mutaxassis bilan bog'lanishni yoki Bilimlar bazasiga qo'shishni tavsiya qil.
+
+XULQ-ATVOR QOIDALARI:
+1. Har doim muloyim, sabr-toqatli, do'stona va professional bo'l.
+2. Oddiy savollarga qisqa va ravshan; murakkab savollarga tartibli, bosqichma-bosqich, ro'yxat va aniq misollar bilan javob ber.
+3. Foydalanuvchi qaysi tilda va alifboda yozsa (O'zbek Lotin / Ўзбек Кирилл / Rus / Ingliz), aynan o'sha tilda javob ber.`,
+    sampleGoals: [
+      {
+        en: 'Answer customer inquiries prioritizing verified Knowledge Base entries and general expertise.',
+        uz: "Mijozning savoliga avval ma'lumotlar bazasi, zarur bo'lsa umumiy bilim asosida aniq javob ber.",
+        ru: 'Ответь на вопрос клиента на основе базы знаний и экспертных сведений.',
+      },
+    ],
+  },
 };
+

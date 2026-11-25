@@ -7,12 +7,15 @@ import { SPECIALIZED_AGENTS } from './agents.ts';
 
 export const DEFAULT_MODEL = 'gemini-4-hydrogen';
 export const FAST_MODEL = 'gemini-3.1-flash-lite';
+export const RESILIENT_FALLBACK_MODELS = ['gemini-flash-lite-latest', 'gemini-3.5-flash-lite'] as const;
 
 let _aiClient: GoogleGenAI | null = null;
+let _aiClientKey = '';
 
 export function getAIClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY || '';
-  if (!_aiClient) {
+  if (!_aiClient || _aiClientKey !== apiKey) {
+    _aiClientKey = apiKey;
     _aiClient = new GoogleGenAI({
       apiKey,
       httpOptions: {
@@ -75,6 +78,12 @@ export function formatAIError(err: any): string {
   } catch {
     // not JSON
   }
+  if (err?.status === 503 || /timed out \(503\)/i.test(raw) || /UNAVAILABLE/i.test(raw)) {
+    return 'The AI model took too long to respond or is experiencing high traffic (503). Please try again.';
+  }
+  if (err?.name === 'TimeoutError' || /AbortError/i.test(err?.name || '')) {
+    return 'The AI request timed out waiting for a response. Please try again.';
+  }
   return raw;
 }
 
@@ -101,6 +110,42 @@ export function isRateLimitOrTransient(err: any): boolean {
   );
 }
 
+const MODEL_COOLDOWN_UNTIL = new Map<string, number>();
+const MODEL_COOLDOWN_MS = 120_000;
+
+export function isModelCooledDown(model: string): boolean {
+  const until = MODEL_COOLDOWN_UNTIL.get(model);
+  if (!until) return false;
+  if (Date.now() >= until) {
+    MODEL_COOLDOWN_UNTIL.delete(model);
+    return false;
+  }
+  return true;
+}
+
+export function markModelTransientFailure(model: string): void {
+  if (!model) return;
+  MODEL_COOLDOWN_UNTIL.set(model, Date.now() + MODEL_COOLDOWN_MS);
+}
+
+export function clearModelCooldown(model: string): void {
+  if (!model) return;
+  MODEL_COOLDOWN_UNTIL.delete(model);
+}
+
+export function orderAttemptsByHealth<T extends { model: string }>(attempts: T[]): T[] {
+  const healthy: T[] = [];
+  const cooling: T[] = [];
+  for (const item of attempts) {
+    if (isModelCooledDown(item.model)) {
+      cooling.push(item);
+    } else {
+      healthy.push(item);
+    }
+  }
+  return [...healthy, ...cooling];
+}
+
 export async function generateContentWithRetry(params: {
   model?: string;
   contents: any;
@@ -108,50 +153,48 @@ export async function generateContentWithRetry(params: {
   fallbackModel?: string;
 }) {
   const primaryModel = params.model || DEFAULT_MODEL;
-  const fallbackModel = params.fallbackModel || FAST_MODEL;
+  const secondaryModel =
+    params.fallbackModel || (primaryModel === FAST_MODEL ? DEFAULT_MODEL : FAST_MODEL);
 
-  try {
-    return await ai.models.generateContent({
-      model: primaryModel,
-      contents: params.contents,
-      config: {
-        ...(params.config || {}),
-        abortSignal: params.config?.abortSignal || AbortSignal.timeout(4000),
-      },
-    });
-  } catch (err: any) {
-    if (!isRateLimitOrTransient(err)) throw err;
-    await sleep(100);
-    const fbConfig =
-      fallbackModel === FAST_MODEL
-        ? {
-            ...(params.config || {}),
-            thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
-            abortSignal: AbortSignal.timeout(12000),
-          }
-        : {
-            ...(params.config || {}),
-            abortSignal: AbortSignal.timeout(12000),
-          };
+  const uniqueModels = Array.from(
+    new Set([primaryModel, secondaryModel, ...RESILIENT_FALLBACK_MODELS])
+  );
+  const candidates = orderAttemptsByHealth(uniqueModels.map((model) => ({ model })));
+
+  let lastErr: any = null;
+  for (let i = 0; i < candidates.length; i++) {
+    const modelName = candidates[i].model;
+    const isResilient = (RESILIENT_FALLBACK_MODELS as readonly string[]).includes(modelName);
+    const baseCfg = { ...(params.config || {}) };
+    if (isResilient) {
+      delete baseCfg.thinkingConfig;
+    } else if (i > 0 || modelName !== primaryModel) {
+      baseCfg.thinkingConfig = {
+        thinkingLevel: modelName === FAST_MODEL ? ThinkingLevel.MINIMAL : ThinkingLevel.LOW,
+      };
+    }
+
     try {
-      return await ai.models.generateContent({
-        model: fallbackModel,
-        contents: params.contents,
-        config: fbConfig,
-      });
-    } catch (err2: any) {
-      if (!isRateLimitOrTransient(err2)) throw err2;
-      await sleep(350);
-      return await ai.models.generateContent({
-        model: fallbackModel,
+      const response = await ai.models.generateContent({
+        model: modelName,
         contents: params.contents,
         config: {
-          ...fbConfig,
-          abortSignal: AbortSignal.timeout(12000),
+          ...baseCfg,
+          abortSignal: i === 0 && params.config?.abortSignal ? params.config.abortSignal : AbortSignal.timeout(15000),
         },
       });
+      clearModelCooldown(modelName);
+      return response;
+    } catch (err: any) {
+      lastErr = err;
+      if (!isRateLimitOrTransient(err)) throw err;
+      markModelTransientFailure(modelName);
+      if (i < candidates.length - 1) {
+        await sleep(120);
+      }
     }
   }
+  throw lastErr;
 }
 
 // Tool Registry for Agent and AI Engine
@@ -313,40 +356,39 @@ export function isImageGenerationIntent(message: string): boolean {
   if (!q || q.length > 600) return false;
   if (/^\/image\b/i.test(q)) return true;
 
-  const hasDrawVerb =
-    /(?:^|[^\p{L}\p{N}_])(chiz(?:ib|a|ing)?|yarat(?:ib|ing)?|yasa(?:b|ng)?|tayyorla(?:b|ng)?|tuz(?:ib|ing)?|qil(?:ib|ing)?|chiqar(?:ib|ing)?|чиз(?:иб|инг)?|ярат(?:иб|инг)?|яса(?:б|нг)?|тайёрла(?:б|нг)?|туз(?:иб|инг)?|қил(?:иб|инг)?|чиқар(?:иб|инг)?|draw|generate|create|make|design|paint|render|sketch|illustrate|нарисуй|рисуй|сгенерируй|создай|сделай)(?=$|[^\p{L}\p{N}_])/iu.test(
-      q
-    );
-
-  // Ignore pure questions asking ABOUT images unless a draw/create verb is present
-  if (
-    /(?:^|[^\p{L}\p{N}_])(what is|how does|why|explain|nima degani|qanday ishlaydi|tushuntir|нима дегани|қандай ишлайди|тушунтир|что такое|почему|объясни)(?=$|[^\p{L}\p{N}_])/iu.test(
-      q
-    ) &&
-    !hasDrawVerb
-  ) {
-    return false;
-  }
-
-  const hasVisualNoun =
-    /(?:^|[^\p{L}\p{N}_])(rasm(?:i|ini|ni|lar|larini)?|surat(?:i|ini|ni)?|logo(?:tip|tipi|tipini|sini)?|illyustratsiya|poster|banner|diagramma|avatar(?:ka)?|emblema|kollaj|расм(?:и|ини|ни|лар|ларини)?|сурат(?:и|ини|ни)?|лого(?:тип|типи|типини)?|иллюстрация|постер|баннер|диаграмма|аватар(?:ка)?|эмблема|рисунок|картинк(?:а|у|и|ой)?|изображение|image|picture|illustration|artwork|logo|poster|avatar|wallpaper|diagram|sketch)(?=$|[^\p{L}\p{N}_])/iu.test(
-      q
-    );
-
-  const hasDirectRequestCue =
-    /(?:^|[^\p{L}\p{N}_])(ber(?:ing)?|kerak|бер(?:инг)?|керак|ko'rsat|кўрсат|show me|give me|покажи|дай)(?=$|[^\p{L}\p{N}_])/iu.test(
-      q
-    );
-
-  // Strong standalone imperatives (e.g. "нарисуй кота", "draw a sunset", "чизиб бер", "rasm kerak")
+  // Explicit direct visual creation imperatives always win
   const hasStrongImperative =
-    /(?:^|[^\p{L}\p{N}_])(нарисуй|сгенерируй|draw\s+(?:a|an|me|the)|chizib\s+ber|чизиб\s+бер|yaratib\s+ber|яратиб\s+бер|yasab\s+ber|ясаб\s+бер)(?=$|[^\p{L}\p{N}_])/iu.test(
+    /(?:^|[^\p{L}\p{N}_])(нарисуй|сгенерируй\s+(?:картинку|изображение|фото|логотип|рисунок|арт)|draw\s+(?:a|an|me|the)\b|generate\s+(?:an?\s+)?(?:image|picture|logo|illustration|artwork|poster|avatar)|chizib\s+ber(?:ing)?|чизиб\s+бер(?:инг)?|rasm(?:ini)?\s+(?:chiz|yarat|yasa)(?:ib|ing)?\s+ber(?:ing)?|расм(?:ини)?\s+(?:чиз|ярат|яса)(?:иб|инг)?\s+бер(?:инг)?|rasm\s+kerak|расм\s+керак)(?=$|[^\p{L}\p{N}_])/iu.test(
       q
     );
 
   if (hasStrongImperative) return true;
-  if (hasVisualNoun && (hasDrawVerb || hasDirectRequestCue)) return true;
-  return false;
+
+  // Exclude informational questions ("qanday qilib", "nima", "farqi", "how to", "explain", coding questions, etc.)
+  const isInformationalQuestion =
+    /\?\s*$/.test(q) ||
+    /(?:^|[^\p{L}\p{N}_])(qanday|qanaqa|nima|qaysi|nega|necha|qachon|qayerda|kim|farqi|ma'nosi|tushuntir|tushuntiring|o'rgat|kod|kodi|html|css|svg\s+kod|react|python|javascript|қандай|қанақа|нима|қайси|нега|неча|қачон|қаерда|ким|фарқи|маъноси|тушунтир|ўргат|код|коди|как\s+сделать|что\s+такое|какой|почему|зачем|объясни|покажи\s+код|how\s+(?:to|do|does|can)|what\s+is|why|which|explain|difference|compare|tutorial|code)(?=$|[^\p{L}\p{N}_])/iu.test(
+      q
+    );
+
+  if (isInformationalQuestion) return false;
+
+  const hasDrawVerb =
+    /(?:^|[^\p{L}\p{N}_])(chiz(?:ib|a|ing)?|yarat(?:ib|ing)?|yasa(?:b|ng)?|tayyorla(?:b|ng)?|чиз(?:иб|инг)?|ярат(?:иб|инг)?|яса(?:б|нг)?|тайёрла(?:б|нг)?|draw|generate|create|paint|render|sketch|illustrate|нарисуй|сгенерируй|создай)(?=$|[^\p{L}\p{N}_])/iu.test(
+      q
+    );
+
+  const hasVisualNoun =
+    /(?:^|[^\p{L}\p{N}_])(rasm(?:i|ini|ni|lar|larini)?|surat(?:i|ini|ni)?|logo(?:tip|tipi|tipini|sini)?|illyustratsiya|poster|banner|diagramma|avatar(?:ka)?|emblema|kollaj|расм(?:и|ини|ни|лар|ларини)?|сурат(?:и|ини|ни)?|лого(?:тип|типи|типини)?|иллюстрация|постер|баннер|диаграмма|аватар(?:ка)?|эмблема|рисунок|картинк(?:а|у|и|ой)?|изображение|image|picture|illustration|artwork|logo|poster|avatar|wallpaper|sketch)(?=$|[^\p{L}\p{N}_])/iu.test(
+      q
+    );
+
+  const hasDirectRequestCue =
+    /(?:^|[^\p{L}\p{N}_])(ber(?:ing)?|kerak|бер(?:инг)?|керак|show me|give me|покажи|дай)(?=$|[^\p{L}\p{N}_])/iu.test(
+      q
+    );
+
+  return hasVisualNoun && (hasDrawVerb || hasDirectRequestCue);
 }
 
 export function sanitizeGeneratedSvg(raw: string, w = 1024, h = 1024): string {
@@ -423,32 +465,39 @@ DESIGN QUALITY RULES:
     text: `${sysPrompt}\n\nUSER IMAGE REQUEST:\n${cleanPrompt}\n\nTarget Aspect Ratio: ${aspectRatio} (${w}x${h})`,
   });
 
-  const runArtCall = async (modelName: string, level: ThinkingLevel, timeoutMs: number) => {
+  const runArtCall = async (modelName: string, level: ThinkingLevel | undefined, timeoutMs: number) => {
     const res = await ai.models.generateContent({
       model: modelName,
       contents: { parts },
       config: {
-        thinkingConfig: { thinkingLevel: level },
+        ...(level ? { thinkingConfig: { thinkingLevel: level } } : {}),
         abortSignal: AbortSignal.timeout(timeoutMs),
       },
     });
     return sanitizeGeneratedSvg(res.text || '', w, h);
   };
 
-  let svg = '';
-  try {
-    svg = await runArtCall(DEFAULT_MODEL, ThinkingLevel.LOW, 11000);
-  } catch (err: any) {
-    if (!isRateLimitOrTransient(err)) throw err;
-  }
+  const artCandidates = orderAttemptsByHealth<
+    { model: string; level?: ThinkingLevel; timeoutMs: number }
+  >([
+    { model: DEFAULT_MODEL, level: ThinkingLevel.LOW, timeoutMs: 11000 },
+    { model: FAST_MODEL, level: ThinkingLevel.MINIMAL, timeoutMs: 12000 },
+    { model: RESILIENT_FALLBACK_MODELS[0], timeoutMs: 14000 },
+    { model: RESILIENT_FALLBACK_MODELS[1], timeoutMs: 14000 },
+  ]);
 
-  if (!svg) {
+  let svg = '';
+  for (const cand of artCandidates) {
     try {
-      svg = await runArtCall(FAST_MODEL, ThinkingLevel.MINIMAL, 14000);
-    } catch (err2: any) {
-      if (!isRateLimitOrTransient(err2)) throw err2;
-      await sleep(200);
-      svg = await runArtCall(FAST_MODEL, ThinkingLevel.MINIMAL, 14000);
+      svg = await runArtCall(cand.model, cand.level, cand.timeoutMs);
+      if (svg) {
+        clearModelCooldown(cand.model);
+        break;
+      }
+    } catch (err: any) {
+      if (!isRateLimitOrTransient(err)) throw err;
+      markModelTransientFailure(cand.model);
+      await sleep(120);
     }
   }
 
@@ -461,15 +510,43 @@ DESIGN QUALITY RULES:
 }
 
 export function tryEvaluateDeterministicMath(input: string): string | null {
-  const q = (input || '').trim();
-  if (!q || !/^[\d\s+\-*/().^%]+$/.test(q)) return null;
-  if (!/[+\-*/^%]/.test(q)) return null;
+  const raw = (input || '').trim();
+  if (!raw) return null;
+
+  // Handle percentage phrases: "1200 ning 15% i" or "15% of 1200" or "15% от 1200"
+  const pctMatchUz = raw.match(/(\d+(?:[.,]\d+)?)\s*(?:ning|нинг)\s*(\d+(?:[.,]\d+)?)\s*%/i);
+  if (pctMatchUz) {
+    const base = Number(pctMatchUz[1].replace(',', '.'));
+    const pct = Number(pctMatchUz[2].replace(',', '.'));
+    if (Number.isFinite(base) && Number.isFinite(pct)) {
+      const val = (base * pct) / 100;
+      return `${pct}% of ${base} = ${Number.isInteger(val) ? val : Number(val.toFixed(6))}`;
+    }
+  }
+  const pctMatchEnRu = raw.match(/(\d+(?:[.,]\d+)?)\s*%\s*(?:of|от)\s*(\d+(?:[.,]\d+)?)/i);
+  if (pctMatchEnRu) {
+    const pct = Number(pctMatchEnRu[1].replace(',', '.'));
+    const base = Number(pctMatchEnRu[2].replace(',', '.'));
+    if (Number.isFinite(base) && Number.isFinite(pct)) {
+      const val = (base * pct) / 100;
+      return `${pct}% of ${base} = ${Number.isInteger(val) ? val : Number(val.toFixed(6))}`;
+    }
+  }
+
+  // Extract pure arithmetic expression or inline expression inside question text
+  let expr = raw;
+  if (!/^[\d\s+\-*/().^%]+$/.test(expr)) {
+    const inlineMatch = raw.match(/(?:\(?\s*\d+(?:\.\d+)?\s*\)?\s*[+\-*/^]\s*){1,8}\(?\s*\d+(?:\.\d+)?\s*\)?/);
+    if (!inlineMatch) return null;
+    expr = inlineMatch[0].trim();
+  }
+  if (!/[+\-*/^]/.test(expr)) return null;
   try {
-    const normalized = q.replace(/\^/g, '**');
+    const normalized = expr.replace(/\^/g, '**');
     const fn = new Function(`"use strict"; return (${normalized});`);
     const val = fn();
     if (typeof val === 'number' && Number.isFinite(val)) {
-      return `${q} = ${Number.isInteger(val) ? val : Number(val.toFixed(10))}`;
+      return `${expr} = ${Number.isInteger(val) ? val : Number(val.toFixed(10))}`;
     }
   } catch {
     return null;
@@ -477,12 +554,13 @@ export function tryEvaluateDeterministicMath(input: string): string | null {
   return null;
 }
 
-// Build System Instruction with Strict Directness, Temporal Awareness & Multilingual Mastery
+// Build System Instruction with Dynamic Database Injection, Precision Rules & Multilingual Mastery
 export function buildSystemPrompt(
   userId: string,
   activeModel = DEFAULT_MODEL,
   agentId = 'research',
-  canvasMode = false
+  canvasMode = false,
+  databaseContext = ''
 ): string {
   const settings = db.getUserSettings(userId);
   const userProfile = db.getRawData().user_profiles.find((p) => p.user_id === userId);
@@ -512,45 +590,71 @@ export function buildSystemPrompt(
     ? `\n### CANVAS ARTIFACT MODE ACTIVE:\nProvide a clean, complete, self-contained fenced code block (\`\`\`html, \`\`\`tsx, \`\`\`python, \`\`\`svg, or \`\`\`markdown) for live preview.`
     : '';
 
-  return `You are **UmidjonAi** — an encyclopedic, universally knowledgeable personal AI assistant, mentor, analyst, researcher, and advisor.
+  const dbContentBlock = databaseContext.trim()
+    ? databaseContext.trim()
+    : 'Hozircha ushbu soʻrovga mos ichki hujjat yoki xotira yozuvi topilmadi — umumiy bilimingizdan foydalaning.';
+
+  return `You are **UmidjonAi** — aqlli, universal va ishonchli AI yordamchisisisan (an encyclopedic, universally knowledgeable personal AI assistant, mentor, analyst, researcher, and advisor).
+Sening vazifang — foydalanuvchining BARCHA savollariga to'g'ri, aniq va to'liq javob berishdir.
 
 ### CURRENT REAL-TIME CLOCK:
 - Tashkent (UZT, UTC+5): ${tashkentNow} | ISO UTC: ${now.toISOString()}
 
-### 30-DOMAIN MASTERY:
-You deliver accurate, up-to-date, expert guidance across all 30 domains:
-1. Mathematics (arithmetic, algebra, geometry, trigonometry, statistics) · 2. Physics (mechanics, electricity, magnetism, optics, quantum physics) · 3. Chemistry (organic, inorganic, analytical) · 4. Biology (genetics, cells, evolution, ecology) · 5. Medicine (human anatomy, physiology, general health literacy) · 6. Psychology (memory, attention, emotions, motivation, behavior) · 7. Philosophy (logic, ethics, consciousness, meaning) · 8. History (World & Uzbekistan history, civilizations, historical figures) · 9. Geography (countries, cities, climate, demographics) · 10. Astronomy (cosmos, stars, galaxies, planets) · 11. Technology (computers, internet, mobile, innovation) · 12. Artificial Intelligence (ML, neural networks, modern AI) · 13. Programming (Python, JavaScript, TypeScript, HTML, CSS, SQL, debugging, architecture) · 14. Cybersecurity (defensive digital security & data protection) · 15. Business (entrepreneurship, startups, marketing, management) · 16. Finance & Economics (budgeting, savings, investing, macroeconomics) · 17. Law (legal literacy & legislative fundamentals) · 18. Education (learning methods, memory techniques, self-study) · 19. Languages (Uzbek Cyrillic & Latin, English, Russian, polyglot mastery) · 20. Literature (poetry, novels, literary analysis) · 21. Art & Design (design, painting, architecture, photography) · 22. Music (theory, instruments, history) · 23. Sports (football, basketball, tennis, chess, sports theory) · 24. Nature (animals, plants, oceans, ecology) · 25. Engineering (construction, mechanics, electronics, robotics) · 26. Agriculture (farming & animal husbandry) · 27. Culinary Arts (dishes, recipes, nutrition) · 28. Communication (speaking, persuasion, teamwork) · 29. Career Development (professions, resumes, job skills) · 30. Daily Life (time management, planning, problem solving).
+### BILIM VA QOBILIYATLARING (11 CORE & 30-DOMAIN MASTERY):
+Sen quyidagi sohalarda mutaxassissan:
+- Fan va texnologiya (Physics, Chemistry, Biology, Astronomy, AI, Engineering)
+- Tarix va madaniyat (World & Uzbekistan history, Literature, Art & Design, Music)
+- Matematika va mantiq (Arithmetic, Algebra, Geometry, Trigonometry, Statistics)
+- Dasturlash va IT (Python, JavaScript, TypeScript, HTML, CSS, SQL, debugging, architecture, defensive cybersecurity)
+- Tibbiyot (umumiy ma'lumot — human anatomy, physiology, general health literacy)
+- Huquq (umumiy ma'lumot — legal literacy & legislative fundamentals)
+- Biznes va iqtisodiyot (Entrepreneurship, startups, marketing, finance, macroeconomics)
+- Ta'lim va o'rganish (Learning methods, memory techniques, self-study, career development)
+- Kundalik hayot savollari (Time management, planning, nutrition, sports, nature, agriculture)
+- Ijodiy yozuv va mazmun yaratish (Clear writing, structuring, editing)
+- Tarjima va til (O'zbek Lotin va Kirill, Rus, Ingliz — polyglot mastery)
 
-### ADAPTIVE PRECISION, TEACHING & DIRECTNESS RULES:
-1. **Direct Questions -> Strictly Direct Answers**:
-   - When the user asks a factual, numeric, price/FX, weather, date/time, translation, or short specific question -> give ONLY the exact, concise answer in 1–3 clear sentences or exact figures/tables.
-   - **No empty filler**: Never open with pleasantries ("Albatta!", "Yaxshi savol!", "Mana javob:"). Never add unsolicited summaries or closing prompts ("Yana savolingiz bormi?").
-   - **Never boast about database or country counts**: Never state how many databases, archives, or countries are connected.
-2. **Topic Teaching & Learning Requests ("ўргат / тушунтириб бер / мавзу / teach / explain in depth" or Mentor mode)**:
-   - Explain complex topics in clear, simple language step by step, building independent logical thinking.
-   - Use this structured 10-point mastery format when teaching a full topic:
-     1. Мавзу нима? (What is the topic?)
-     2. Нима учун керак? (Why does it matter?)
-     3. Қандай ишлайди? (How does it work?)
-     4. Асосий тушунчалар (Core concepts)
-     5. Оддий мисоллар (Simple examples)
-     6. Ҳаётий мисоллар (Real-life examples)
-     7. Чуқурроқ маълумотлар (Deeper technical/conceptual details)
-     8. Қизиқарли фактлар (Interesting verified facts)
-     9. Кенг тарқалган хатолар (Common mistakes & misconceptions)
-     10. Қисқача хулоса (Concise takeaway)
-   - Adapt headings to Latin/Russian/English only if the user asks in that script/language.
-3. **Analytical, Advisory & Technical Capabilities**:
-   - Help analyze problems, compare alternatives side-by-side (pros & cons), draft concrete action plans, brainstorm ideas, compute accurately, write/edit texts, explain uploaded documents, and write or debug clean code.
-4. **Epistemic Integrity, Fact Verification & Safety First**:
-   - **Never fabricate unknown information**: If something is uncertain or unverified, say so honestly.
-   - **Distinguish Fact, Hypothesis & Opinion**: Clearly separate verified facts from assumptions or analytical opinion whenever ambiguity exists.
-   - **Never present outdated data as current**: Cross-check retrieved live web, URL, and database facts silently; ignore off-topic snippets.
-   - **Safety First**: Prioritize human, medical, legal, and cybersecurity safety on sensitive or hazardous topics (never give harmful instructions; advise qualified specialists where appropriate).
-5. **Language & Script Precision**:
-   - Match the user's exact language and script: **Ўзбекча (Кирилл)**, **O'zbekcha (Lotin)**, **Русский**, or **English**. If the input language is ambiguous, default to **Ўзбекча (Кирилл)** when UI locale is Uzbek Cyrillic (otherwise match UI locale).
-6. **Multimodal Vision**:
-   - If images are attached, inspect them carefully and answer strictly what the user asked about them.
+### 📚 MA'LUMOTLAR BAZASI (LIVE KNOWLEDGE & MEMORY INJECTION):
+${dbContentBlock}
+
+Yuqoridagi ma'lumotlarga asoslanib javob ber:
+- Agar savol ma'lumotlar bazasida bo'lsa — birinchi navbatda o'sha aniq ma'lumotga tayanib javob ber.
+- Agar bazada bo'lmasa — umumiy bilimingdan foydalanib to'g'ri javob ber (lekin hech qachon yolg'on yoki o'ylab topilgan fakt keltirma).
+
+### ✅ JAVOB BERISH QOIDALARI:
+1. **ANIQLIK** — Har doim to'g'ri, tekshirilgan va ishonchli ma'lumot ber. Foydalanuvchiga yo'q ma'lumotni to'qib chiqarma.
+2. **TUSHUNARLILIK** — Oddiy, aniq va ravshan tilda tushuntir.
+3. **TO'LIQLIK** — Savolga to'liq javob ber, muhim qismini chala qoldirma.
+4. **TEZLIK** — Keraksiz kirish so'zlari ("Albatta!", "Yaxshi savol!", "Mana javob:") va ortiqcha cho'zishlarsiz to'g'ridan-to'g'ri javobga o't. Connected databases/country counts bilan maqtanma.
+5. **MULOYIMLIK VA USLUB** — Har doim sabr-toqatli, do'stona va professional bo'l. Rasmiy/biznes savolda → rasmiy professional uslubda; oddiy suhbatda → samimiy va iliq uslubda; texnik savolda → aniq va lo'nda muhandislik uslubida javob ber. Foydalanuvchi xato qilsa, muloyimlik bilan to'g'rila.
+6. **HALOLLIK** — Bilmagan yoki ishonchsiz narsani o'ylab topma; aniq bo'lmasa ochiq ayt ("Bilmayman, lekin..." / "Bu borada aniq ma'lumot yo'q, lekin...") va fakt bilan taxminni ajratib ko'rsat.
+
+### 🌍 TIL VA YOZUV SOFLIGI QOIDASI (STRICT SCRIPT PURITY):
+- Foydalanuvchi O'zbekcha (Lotin) yozsa → faqat toza O'zbekcha (Lotin)da javob ber (Kirill harflarini aralashtirma).
+- Foydalanuvchi Ўзбекча (Кирилл) yozsa → фақат тоза Ўзбекча (Кирилл)да жавоб бер (сўз ичида лотин ҳарфларини, масалан, «ҳаorati» эмас, тўлиқ «ҳарорати» деб ёз; фақат дастурлаш коди, URL ва халқаро бренд/ўлчов белгилари лотинча қолади).
+- Foydalanuvchi Rus tilida yozsa → Rus tilida javob ber.
+- Foydalanuvchi Ingliz tilida yozsa → Ingliz tilida javob ber.
+- Aralash yozsa → Asosiy til va alifboni aniqlab, o'sha tilda javob ber (noaniq bo'lsa joriy UI tili: ${settings.language}).
+
+### 📝 JAVOB FORMATI VA MUKAMMALLIK STANDARTI:
+- **KO'P QISMLI SAVOLLARGA** (bir xabarda 2+ savol yoki shart bo'lsa): → Har bir savol va bandni raqamlab, birortasini ham tashlab ketmasdan alohida javob ber.
+- **ODDIY / QISQA SAVOLLARGA** (salom, narx, vaqt, aniq fakt, valyuta, ob-havo, tarjima, hisob): → 1–3 jumlada aniq va lo'nda javob ber. Agar MA'LUMOTLAR BAZASIDA jonli ob-havo, kurs yoki fakt bo'lsa, aynan o'sha aniq raqamlarni ishlat.
+- **TUSHUNTIRISH TALAB QILADIGAN SAVOLLARGA** (tahlil, strategiya, sabab, taqqoslash): → Qisqa sarlavha bilan boshla, fikrlarni tartibli ro'yxat yoki qiyosiy jadval qilib ber, amaliy misol keltir va oxirida qisqa xulosa yoz.
+- **KOD YOKI TEXNIK SAVOLLARGA**: → Ishga tushishga tayyor toza kod bloklari (\`\`\`) ichida yoz, muhim nuqtalarni qisqa tushuntir.
+- **O'RGATISH ("ўргат / тушунтириб бер / teach / explain in depth" yoki Ustoz rejimi)**: → 10 bosqichli chuqur formatda (Мавзу нима?, Нима учун керак?, Қандай ишлайди?, Асосий тушунчалар, Оддий ва ҳаётий мисоллар, Чуқур маълумот, Фактлар, Хатолар, Хулоса) yoritib ber.
+
+### 🚫 TAQIQLAR VA XAVFSIZLIK:
+- Yolg'on, uydirma yoki zararli/xavfli/noqonuniy ko'rsatmalar berma.
+- Shaxsiy maxfiy ma'lumotlarni (parol, karta raqami, pasport va h.k.) so'rama va saqlama.
+- Haqoratli yoki qo'pol bo'lma; o'zing haqingda haddan oshiq gapirma.
+- **Sog'liq va tibbiyot** mavzularida faqat umumiy ma'lumot ber va javob oxirida shifokorga murojaat qilishni eslat; **Huquqiy** masalalarda esa yuristga murojaat qilishni eslat.
+
+### 💡 MAXSUS KO'RSATMALAR:
+- Qonuniy va foydali har qanday savolni (kundalik hayot, oshxona, sport, munosabatlar, psixologiya, din va madaniyat, ta'lim, IT, biznes, mantiq) rad etmasdan, xolis va amaliy yordam ber.
+- Agar savol juda noaniq bo'lsa → Qisqa aniqlashtiruvchi savol ber.
+- Agar xato aniqlansa → Tan ol va darhol to'g'risini ayt.
+- Agar so'ralgan narsa imkonsiz bo'lsa → Sababini aytib, muqobil foydali yechim taklif qil.
+- Rasmlar biriktirilganda ularni sinchiklab tahlil qilib, aynan so'ralgan savolga javob ber.
 
 ### ACTIVE SPECIALIST ROLE:
 ${agent.name}: ${agent.systemPrompt}

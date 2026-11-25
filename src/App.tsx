@@ -36,6 +36,9 @@ const ArtifactCanvasModal = lazy(() =>
 const PromptLibraryModal = lazy(() =>
   import('./components/PromptLibraryModal').then((m) => ({ default: m.PromptLibraryModal }))
 );
+const CommandPaletteModal = lazy(() =>
+  import('./components/CommandPaletteModal').then((m) => ({ default: m.CommandPaletteModal }))
+);
 
 export default function App() {
   const [activeView, setActiveView] = useState<
@@ -124,13 +127,30 @@ export default function App() {
   const [streamingStatus, setStreamingStatus] = useState('');
   const [activeTools, setActiveTools] = useState<string[]>([]);
 
-  // Abort controller for canceling stream
+  // Abort controller for canceling stream + instant conversation cache
   const abortControllerRef = useRef<AbortController | null>(null);
+  const conversationCacheRef = useRef<Map<string, Conversation & { messages: Message[] }>>(new Map());
 
-  // Mobile drawer & Settings modal
+  // Mobile drawer, Desktop collapsible sidebar, Command Palette & Settings modal
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [isDesktopSidebarOpen, setIsDesktopSidebarOpen] = useState<boolean>(() => {
+    return localStorage.getItem('umidjonai_sidebar_open') !== 'false';
+  });
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<'model' | 'language'>('model');
+
+  useEffect(() => {
+    localStorage.setItem('umidjonai_sidebar_open', String(isDesktopSidebarOpen));
+  }, [isDesktopSidebarOpen]);
+
+  const handleToggleSidebar = useCallback(() => {
+    if (window.innerWidth < 1024) {
+      setIsMobileSidebarOpen((prev) => !prev);
+    } else {
+      setIsDesktopSidebarOpen((prev) => !prev);
+    }
+  }, []);
 
   // Sync theme class, data-design preset, and data-surface on <html>
   useEffect(() => {
@@ -198,17 +218,41 @@ export default function App() {
     stopSpeaking,
   } = useVoice(settings?.language || 'en');
 
-  // Load User, Settings, and Conversations on Mount
+  // Keep conversation cache updated on live chat updates
   useEffect(() => {
-    loadUserData();
-    loadConversations();
+    if (currentConversation && !isTemporaryChat && currentConversation.id && !currentConversation.id.startsWith('temp_')) {
+      conversationCacheRef.current.set(currentConversation.id, currentConversation);
+    }
+  }, [currentConversation, isTemporaryChat]);
+
+  // Parallel Initial Load + Idle Chunk Prefetch for Instant View Switching
+  useEffect(() => {
+    Promise.all([loadUserData(), loadConversations()]);
+    const timer = setTimeout(() => {
+      import('./components/GlobalResearchView');
+      import('./components/AgentStudioView');
+      import('./components/KnowledgeBaseView');
+      import('./components/MemoryDashboardView');
+      import('./components/CodingLabView');
+      import('./components/DatabaseInspectorView');
+      import('./components/SettingsModal');
+      import('./components/CommandPaletteModal');
+    }, 1200);
+    return () => clearTimeout(timer);
   }, []);
 
-  // Global Keyboard Shortcuts: Escape closes overlays; Ctrl/Cmd+Shift+O starts a new chat
+  // Global Keyboard Shortcuts: Ctrl/Cmd+K Command Palette, Ctrl/Cmd+B Sidebar, Escape closes overlays, Ctrl/Cmd+Shift+O New Chat
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (isSettingsOpen) setIsSettingsOpen(false);
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsCommandPaletteOpen((prev) => !prev);
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        handleToggleSidebar();
+      } else if (e.key === 'Escape') {
+        if (isCommandPaletteOpen) setIsCommandPaletteOpen(false);
+        else if (isSettingsOpen) setIsSettingsOpen(false);
         else if (isPromptLibraryOpen) setIsPromptLibraryOpen(false);
         else if (isMobileSidebarOpen) setIsMobileSidebarOpen(false);
         else if (activeArtifact && canvasViewMode === 'modal') setActiveArtifact(null);
@@ -220,7 +264,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isSettingsOpen, isPromptLibraryOpen, isMobileSidebarOpen, activeArtifact, canvasViewMode]);
+  }, [isCommandPaletteOpen, isSettingsOpen, isPromptLibraryOpen, isMobileSidebarOpen, activeArtifact, canvasViewMode, handleToggleSidebar]);
 
   const loadUserData = async () => {
     try {
@@ -263,12 +307,24 @@ export default function App() {
     setIsTemporaryChat(false);
     setActiveConversationId(id);
     setStreamError(null);
+    const cached = conversationCacheRef.current.get(id);
+    if (cached) {
+      setCurrentConversation(cached);
+    }
     try {
       const fullConv = await api.getConversation(id);
+      conversationCacheRef.current.set(id, fullConv);
       setCurrentConversation(fullConv);
     } catch (e) {
       console.error('Failed to select conversation', e);
     }
+  };
+
+  const handleGoHome = () => {
+    setIsTemporaryChat(false);
+    setActiveConversationId(null);
+    setCurrentConversation(null);
+    setStreamError(null);
   };
 
   const handleNewConversation = async () => {
@@ -442,6 +498,10 @@ export default function App() {
           }
     );
 
+    let latestStreamedText = '';
+    let latestReasoningText = '';
+    let latestCitationsSnapshot: any[] = [];
+
     setIsStreaming(true);
     setStreamingReasoning('');
     setStreamingContent('');
@@ -501,7 +561,7 @@ export default function App() {
         buffer = chunks.pop() || '';
 
         for (const chunk of chunks) {
-          if (!chunk.trim()) continue;
+          if (!chunk.trim() || chunk.trim().startsWith(':')) continue;
           const matchEvent = chunk.match(/^event:\s*(.+)$/m);
           const matchData = chunk.match(/^data:\s*(.+)$/m);
 
@@ -514,15 +574,19 @@ export default function App() {
             if (eventType === 'status') {
               setStreamingStatus(data.message || '');
             } else if (eventType === 'reasoning_delta') {
-              setStreamingReasoning((prev) => prev + (data.delta || ''));
+              latestReasoningText += data.delta || '';
+              setStreamingReasoning(latestReasoningText);
             } else if (eventType === 'reasoning') {
-              setStreamingReasoning(data.reasoning || '');
+              latestReasoningText = data.reasoning || '';
+              setStreamingReasoning(latestReasoningText);
             } else if (eventType === 'tool_call') {
               setActiveTools((prev) => [...prev, data.tool]);
             } else if (eventType === 'citations') {
-              setStreamingCitations(data.citations || []);
+              latestCitationsSnapshot = data.citations || [];
+              setStreamingCitations(latestCitationsSnapshot);
             } else if (eventType === 'token') {
-              setStreamingContent((prev) => prev + (data.token || ''));
+              latestStreamedText += data.token || '';
+              setStreamingContent(latestStreamedText);
             } else if (eventType === 'title') {
               if (data.conversation_id && data.title) {
                 setConversations((prev) =>
@@ -574,7 +638,22 @@ export default function App() {
         }
       }
     } catch (err: any) {
-      if (err.name !== 'AbortError') {
+      if (err.name === 'AbortError') {
+        if (latestStreamedText.trim()) {
+          const stoppedMsg: Message = {
+            id: `stopped_${Date.now()}`,
+            conversation_id: convId || 'temp',
+            role: 'assistant',
+            content: latestStreamedText,
+            reasoning: latestReasoningText.trim() || undefined,
+            citations: latestCitationsSnapshot.length > 0 ? latestCitationsSnapshot : undefined,
+            created_at: new Date().toISOString(),
+          };
+          setCurrentConversation((prev) =>
+            prev ? { ...prev, messages: [...prev.messages, stoppedMsg] } : null
+          );
+        }
+      } else {
         console.error('Chat error:', err);
         const msg = err.message || 'Connection interrupted while streaming response.';
         setStreamError(msg);
@@ -654,7 +733,7 @@ export default function App() {
           setSettingsInitialTab('model');
           setIsSettingsOpen(true);
         }}
-        onToggleSidebar={() => setIsMobileSidebarOpen((prev) => !prev)}
+        onToggleSidebar={handleToggleSidebar}
         isSpeaking={isSpeaking}
         stopSpeaking={stopSpeaking}
         onLanguageChange={handleLanguageChange}
@@ -677,6 +756,7 @@ export default function App() {
           setSettingsInitialTab('language');
           setIsSettingsOpen(true);
         }}
+        onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
       />
 
       {/* Main Workspace */}
@@ -689,9 +769,11 @@ export default function App() {
           activeConversationId={activeConversationId}
           onSelectConversation={selectConversation}
           onNewConversation={handleNewConversation}
+          onGoHome={handleGoHome}
           onDeleteConversation={handleDeleteConversation}
           onUpdateConversation={handleUpdateConversation}
           isOpen={isMobileSidebarOpen}
+          isDesktopOpen={isDesktopSidebarOpen}
           onCloseMobile={() => setIsMobileSidebarOpen(false)}
           language={settings?.language}
         />
@@ -741,59 +823,63 @@ export default function App() {
             />
           )}
 
-          <Suspense
-            fallback={
-              <div className="flex-1 flex items-center justify-center text-xs text-[var(--text-muted)]">
-                <div className="w-5 h-5 rounded-full border-2 border-[var(--border-subtle)] border-t-[var(--accent)] animate-spin" />
-              </div>
-            }
-          >
-            {activeView === 'research' && (
-              <GlobalResearchView
-                language={settings?.language}
-                onSendToChat={(prompt) => {
-                  setActiveView('chat');
-                  handleSendMessage(prompt, true, true, selectedAgent);
-                }}
-              />
-            )}
+          {activeView !== 'chat' && (
+            <div key={activeView} className="flex-1 flex flex-col overflow-hidden animate-umidjon-enter">
+              <Suspense
+                fallback={
+                  <div className="flex-1 flex items-center justify-center text-xs text-[var(--text-muted)]">
+                    <div className="w-5 h-5 rounded-full border-2 border-[var(--border-subtle)] border-t-[var(--accent)] animate-spin" />
+                  </div>
+                }
+              >
+                {activeView === 'research' && (
+                  <GlobalResearchView
+                    language={settings?.language}
+                    onSendToChat={(prompt) => {
+                      setActiveView('chat');
+                      handleSendMessage(prompt, true, true, selectedAgent);
+                    }}
+                  />
+                )}
 
-            {activeView === 'agent' && (
-              <AgentStudioView
-                language={settings?.language}
-                onSendToChat={(prompt) => {
-                  setActiveView('chat');
-                  handleSendMessage(prompt, true, true, selectedAgent);
-                }}
-              />
-            )}
+                {activeView === 'agent' && (
+                  <AgentStudioView
+                    language={settings?.language}
+                    onSendToChat={(prompt) => {
+                      setActiveView('chat');
+                      handleSendMessage(prompt, true, true, selectedAgent);
+                    }}
+                  />
+                )}
 
-            {activeView === 'knowledge' && (
-              <KnowledgeBaseView
-                language={settings?.language}
-                onSendToChat={(prompt) => {
-                  setActiveView('chat');
-                  handleSendMessage(prompt, true, true, selectedAgent);
-                }}
-              />
-            )}
+                {activeView === 'knowledge' && (
+                  <KnowledgeBaseView
+                    language={settings?.language}
+                    onSendToChat={(prompt) => {
+                      setActiveView('chat');
+                      handleSendMessage(prompt, true, true, selectedAgent);
+                    }}
+                  />
+                )}
 
-            {activeView === 'memory' && <MemoryDashboardView language={settings?.language} />}
+                {activeView === 'memory' && <MemoryDashboardView language={settings?.language} />}
 
-            {activeView === 'code' && (
-              <CodingLabView
-                initialCode={codeLabInitial?.code}
-                initialLanguage={codeLabInitial?.language}
-                language={settings?.language}
-                onSendToChat={(prompt) => {
-                  setActiveView('chat');
-                  handleSendMessage(prompt, true, true, 'coding');
-                }}
-              />
-            )}
+                {activeView === 'code' && (
+                  <CodingLabView
+                    initialCode={codeLabInitial?.code}
+                    initialLanguage={codeLabInitial?.language}
+                    language={settings?.language}
+                    onSendToChat={(prompt) => {
+                      setActiveView('chat');
+                      handleSendMessage(prompt, true, true, 'coding');
+                    }}
+                  />
+                )}
 
-            {activeView === 'database' && <DatabaseInspectorView language={settings?.language} />}
-          </Suspense>
+                {activeView === 'database' && <DatabaseInspectorView language={settings?.language} />}
+              </Suspense>
+            </div>
+          )}
         </main>
 
         {/* Docked Split View Canvas Workspace */}
@@ -868,6 +954,30 @@ export default function App() {
             uiSurface={uiSurface}
             onChangeUiSurface={setUiSurface}
             initialTab={settingsInitialTab}
+          />
+        </Suspense>
+      )}
+
+      {/* Global Ctrl+K Command Palette */}
+      {isCommandPaletteOpen && (
+        <Suspense fallback={null}>
+          <CommandPaletteModal
+            isOpen={isCommandPaletteOpen}
+            onClose={() => setIsCommandPaletteOpen(false)}
+            language={settings?.language}
+            theme={theme}
+            conversations={conversations}
+            onSelectView={setActiveView}
+            onSelectConversation={selectConversation}
+            onNewChat={handleNewConversation}
+            onToggleTheme={handleToggleTheme}
+            onOpenSettings={(tab) => {
+              setSettingsInitialTab(tab);
+              setIsSettingsOpen(true);
+            }}
+            onChangeReasoningMode={setReasoningMode}
+            onOpenPromptLibrary={() => setIsPromptLibraryOpen(true)}
+            onToggleSidebar={handleToggleSidebar}
           />
         </Suspense>
       )}

@@ -351,6 +351,90 @@ export const BackgroundStage: React.FC<BackgroundStageProps> = ({ style }) => {
         </div>
       )}
 
+      {/* 12. Silk Light Ribbons */}
+      {style === 'kinetic_ribbons' && (
+        <div className="absolute inset-0 overflow-hidden">
+          <div
+            className="absolute top-[12%] -left-[10%] w-[70%] h-40 rounded-full blur-3xl animate-umidjon-ribbon"
+            style={{
+              background:
+                'linear-gradient(90deg, transparent 0%, var(--accent) 45%, var(--text-primary) 75%, transparent 100%)',
+            }}
+          />
+          <div
+            className="absolute bottom-[16%] -right-[10%] w-[68%] h-36 rounded-full blur-3xl animate-umidjon-ribbon"
+            style={{
+              background:
+                'linear-gradient(90deg, transparent 0%, var(--text-muted) 35%, var(--accent) 70%, transparent 100%)',
+              animationDelay: '-7.5s',
+            }}
+          />
+        </div>
+      )}
+
+      {/* 13. Architectural Isometric Diamond Lattice */}
+      {style === 'isometric_cubes' && (
+        <div
+          className="absolute -inset-8 opacity-[0.14] dark:opacity-[0.19] animate-umidjon-pan"
+          style={{
+            backgroundImage:
+              'linear-gradient(30deg, var(--border-subtle) 1px, transparent 1px), linear-gradient(150deg, var(--border-subtle) 1px, transparent 1px)',
+            backgroundSize: '48px 28px',
+            maskImage: 'radial-gradient(ellipse 75% 70% at 50% 50%, #000 30%, transparent 100%)',
+            WebkitMaskImage: 'radial-gradient(ellipse 75% 70% at 50% 50%, #000 30%, transparent 100%)',
+          }}
+        />
+      )}
+
+      {/* 14. Flowing Harmonic Sine Waves */}
+      {style === 'harmonic_waves' && (
+        <div className="absolute inset-x-0 bottom-0 h-72 overflow-hidden opacity-[0.22] dark:opacity-[0.28]">
+          <svg
+            viewBox="0 0 1440 240"
+            preserveAspectRatio="none"
+            className="w-[115%] h-full animate-umidjon-wave-svg"
+          >
+            <path
+              d="M0,120 C240,40 480,200 720,120 C960,40 1200,200 1440,120"
+              fill="none"
+              stroke="var(--accent)"
+              strokeWidth="1.5"
+            />
+            <path
+              d="M0,150 C260,210 520,70 780,150 C1040,210 1260,70 1440,150"
+              fill="none"
+              stroke="var(--text-primary)"
+              strokeWidth="1"
+              opacity="0.5"
+            />
+            <path
+              d="M0,90 C300,150 560,30 860,90 C1120,150 1300,50 1440,90"
+              fill="none"
+              stroke="var(--accent)"
+              strokeWidth="0.9"
+              strokeDasharray="6 6"
+              opacity="0.65"
+            />
+          </svg>
+        </div>
+      )}
+
+      {/* 15. Horizon Glow & Precision Compass Dial */}
+      {style === 'horizon_aurora' && (
+        <div className="absolute inset-0 overflow-hidden">
+          <div
+            className="absolute -bottom-36 left-1/2 -translate-x-1/2 w-[90%] max-w-[920px] h-72 rounded-full blur-3xl opacity-[0.16] dark:opacity-[0.22] animate-umidjon-float"
+            style={{ background: 'var(--accent)' }}
+          />
+          <div
+            className="absolute inset-x-0 bottom-0 h-px opacity-35"
+            style={{
+              background: 'linear-gradient(90deg, transparent 5%, var(--accent) 50%, transparent 95%)',
+            }}
+          />
+        </div>
+      )}
+
       {/* Signature Dimmed Rotating "UmidjonAi" Orbital Typography */}
       <div className="absolute inset-0 flex items-center justify-center">
         <div className="relative flex items-center justify-center w-[420px] h-[420px] sm:w-[590px] sm:h-[590px]">

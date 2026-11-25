@@ -27,9 +27,11 @@ interface SidebarProps {
   activeConversationId: string | null;
   onSelectConversation: (id: string) => void;
   onNewConversation: () => void;
+  onGoHome?: () => void;
   onDeleteConversation: (id: string) => void;
   onUpdateConversation: (id: string, updates: Partial<Conversation>) => void;
   isOpen: boolean;
+  isDesktopOpen?: boolean;
   onCloseMobile: () => void;
   language?: string;
 }
@@ -41,9 +43,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeConversationId,
   onSelectConversation,
   onNewConversation,
+  onGoHome,
   onDeleteConversation,
   onUpdateConversation,
   isOpen,
+  isDesktopOpen = true,
   onCloseMobile,
   language = 'en',
 }) => {
@@ -163,16 +167,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
       )}
 
       <aside
-        className={`fixed lg:static top-14 lg:top-0 bottom-0 left-0 w-64 bg-[var(--bg-sidebar)] border-r border-[var(--border-subtle)] flex flex-col z-40 transition-transform duration-200 shrink-0 ${
-          isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        className={`fixed lg:static top-14 lg:top-0 bottom-0 left-0 bg-[var(--bg-sidebar)] border-[var(--border-subtle)] flex flex-col z-40 transition-all duration-200 shrink-0 overflow-hidden ${
+          isOpen ? 'translate-x-0 w-64 border-r' : '-translate-x-full w-64 border-r lg:translate-x-0'
+        } ${
+          isDesktopOpen
+            ? 'lg:w-64 lg:border-r lg:opacity-100'
+            : 'lg:w-0 lg:border-r-0 lg:opacity-0 lg:pointer-events-none'
         }`}
       >
         {/* Top New Chat Action + Search */}
         <div className="p-3 space-y-2 shrink-0">
           <div className="flex items-center justify-between px-1 mb-1">
-            <span className="font-display text-sm font-bold tracking-tight text-[var(--text-primary)] whitespace-nowrap shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveView('chat');
+                onGoHome?.();
+                onCloseMobile();
+              }}
+              className="font-display text-sm font-bold tracking-tight text-[var(--text-primary)] whitespace-nowrap shrink-0 hover:opacity-80 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 rounded"
+              title="UmidjonAi"
+            >
               {t.brand}
-            </span>
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -180,7 +197,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 setActiveView('chat');
                 onCloseMobile();
               }}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 text-xs font-medium transition-opacity whitespace-nowrap shrink-0"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 text-xs font-medium transition-opacity whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
               title={t.newChat}
             >
               <SquarePen className="w-3.5 h-3.5" />
@@ -195,8 +212,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t.searchPlaceholder}
-              className="w-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg pl-8 pr-3 py-1.5 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
+              className="w-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg pl-8 pr-7 py-1.5 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded"
+                aria-label="Clear search"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -204,7 +231,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="flex-1 overflow-y-auto px-2 pb-2 space-y-4">
           {groups.length === 0 ? (
             <div className="text-center py-8 px-3 text-[var(--text-muted)] text-xs">
-              {isUzbekLotin
+              {searchQuery.trim()
+                ? isUzbekLotin
+                  ? `"${searchQuery.trim()}" boʻyicha suhbat topilmadi.`
+                  : isUzbekKirill
+                  ? `"${searchQuery.trim()}" бўйича суҳбат топилмади.`
+                  : isRussian
+                  ? `Чаты по запросу «${searchQuery.trim()}» не найдены.`
+                  : `No chats matching "${searchQuery.trim()}".`
+                : isUzbekLotin
                 ? 'Hozircha suhbatlar yoʻq.'
                 : isUzbekKirill
                 ? 'Ҳозирча суҳбатлар йўқ.'
@@ -305,7 +340,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       )}
 
                       {!isEditing && !isConfirmingDelete && (
-                        <div className="opacity-0 group-hover:opacity-100 flex items-center gap-0.5 shrink-0 ml-1 transition-opacity">
+                        <div
+                          className={`${
+                            isSelected ? 'opacity-100 lg:opacity-0' : 'opacity-0'
+                          } group-hover:opacity-100 group-focus-within:opacity-100 flex items-center gap-0.5 shrink-0 ml-1 transition-opacity`}
+                        >
                           <button
                             type="button"
                             onClick={(e) => togglePin(conv, e)}
@@ -378,14 +417,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         {/* Workspace Modules Footer */}
-        <div className="p-2.5 border-t border-[var(--border-subtle)] shrink-0 space-y-0.5">
-          <div className="px-2 pb-1 text-[11px] font-medium text-[var(--text-muted)]">
+        <div className="p-2.5 border-t border-[var(--border-subtle)] shrink-0 space-y-1">
+          <div className="px-2 pb-0.5 text-[11px] font-medium text-[var(--text-muted)]">
             {t.workspace}
           </div>
           <div className="grid grid-cols-2 gap-1">
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeView === item.id;
+              const isPrimaryChat = item.id === 'chat';
               return (
                 <button
                   key={item.id}
@@ -394,7 +434,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     setActiveView(item.id);
                     onCloseMobile();
                   }}
-                  className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-medium transition-colors truncate ${
+                  className={`${
+                    isPrimaryChat ? 'col-span-2' : ''
+                  } flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 ${
                     isActive
                       ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10'

@@ -155,11 +155,42 @@ export interface ModelConfig {
   created_at: string;
 }
 
+export interface TableColumnSchema {
+  name: string;
+  type: string;
+  pk?: boolean;
+  fk?: string;
+}
+
 export interface DatabaseStats {
   [tableName: string]: {
     count: number;
     columns: string[];
+    schema?: TableColumnSchema[];
   };
+}
+
+export interface DatabaseHealth {
+  status: string;
+  engine: string;
+  vector_extension: string;
+  tables_count: number;
+  total_records?: number;
+  vectors_indexed?: number;
+  storage_bytes?: number;
+  storage_mode?: string;
+  uptime_seconds: number;
+  timestamp: string;
+}
+
+export interface VectorSearchResult {
+  id: string;
+  entity_type: 'user_memory' | 'document_chunk';
+  title: string;
+  content: string;
+  score: number;
+  dimension: number;
+  created_at: string;
 }
 
 export interface SearchCitation {

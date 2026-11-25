@@ -26,6 +26,15 @@
   ],
   "conversations": [
     {
+      "id": "conv_1795535600675_auay4",
+      "user_id": "usr_nexora_admin",
+      "title": "салом",
+      "pinned": false,
+      "model": "gemini-4-hydrogen",
+      "created_at": "2026-11-24T15:53:20.675Z",
+      "updated_at": "2026-11-24T15:53:55.303Z"
+    },
+    {
       "id": "conv_1795370032559_m98jn",
       "user_id": "usr_nexora_admin",
       "title": "пушкн ким болга",
@@ -203,6 +212,27 @@
       "model": "gemini-3.1-flash-lite",
       "tokens": 112,
       "created_at": "2026-11-22T18:00:27.279Z"
+    },
+    {
+      "id": "msg_1795535601178_yine2",
+      "conversation_id": "conv_1795535600675_auay4",
+      "role": "user",
+      "content": "салом",
+      "created_at": "2026-11-24T15:53:21.178Z"
+    },
+    {
+      "id": "msg_1795535621861_bsr9n",
+      "conversation_id": "conv_1795535600675_auay4",
+      "role": "user",
+      "content": "салом",
+      "created_at": "2026-11-24T15:53:41.861Z"
+    },
+    {
+      "id": "msg_1795535635303_8ntvj",
+      "conversation_id": "conv_1795535600675_auay4",
+      "role": "user",
+      "content": "менга мияа нима дан ташкл топган",
+      "created_at": "2026-11-24T15:53:55.303Z"
     }
   ],
   "user_memories": [
@@ -789,7 +819,7 @@
       "endpoint": "https://*.wikipedia.org/w/api.php",
       "rate_limit": "200 req/min",
       "status": "online",
-      "last_verified": "2026-11-22T18:40:08.540Z"
+      "last_verified": "2026-11-24T15:55:36.571Z"
     },
     {
       "id": "src_wikidata",
@@ -801,7 +831,7 @@
       "endpoint": "https://www.wikidata.org/w/api.php",
       "rate_limit": "Unlimited",
       "status": "online",
-      "last_verified": "2026-11-22T18:40:08.540Z"
+      "last_verified": "2026-11-24T15:55:36.571Z"
     },
     {
       "id": "src_openalex",
@@ -813,7 +843,7 @@
       "endpoint": "https://api.openalex.org/works",
       "rate_limit": "10 req/s",
       "status": "online",
-      "last_verified": "2026-11-22T18:40:08.540Z"
+      "last_verified": "2026-11-24T15:55:36.571Z"
     },
     {
       "id": "src_arxiv",
@@ -825,7 +855,7 @@
       "endpoint": "https://export.arxiv.org/api/query",
       "rate_limit": "1 req/3s",
       "status": "online",
-      "last_verified": "2026-11-22T18:40:08.540Z"
+      "last_verified": "2026-11-24T15:55:36.571Z"
     },
     {
       "id": "src_crossref",
@@ -837,7 +867,7 @@
       "endpoint": "https://api.crossref.org/works",
       "rate_limit": "50 req/s",
       "status": "online",
-      "last_verified": "2026-11-22T18:40:08.540Z"
+      "last_verified": "2026-11-24T15:55:36.571Z"
     },
     {
       "id": "src_pubmed",
@@ -849,7 +879,7 @@
       "endpoint": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils",
       "rate_limit": "3 req/s",
       "status": "online",
-      "last_verified": "2026-11-22T18:40:08.540Z"
+      "last_verified": "2026-11-24T15:55:36.571Z"
     },
     {
       "id": "src_doaj",
@@ -861,7 +891,7 @@
       "endpoint": "https://doaj.org/api/search/articles",
       "rate_limit": "2 req/s",
       "status": "online",
-      "last_verified": "2026-11-22T18:40:08.540Z"
+      "last_verified": "2026-11-24T15:55:36.571Z"
     },
     {
       "id": "src_worldbank",
@@ -873,7 +903,7 @@
       "endpoint": "https://api.worldbank.org/v2",
       "rate_limit": "Unlimited",
       "status": "online",
-      "last_verified": "2026-11-22T18:40:08.540Z"
+      "last_verified": "2026-11-24T15:55:36.571Z"
     },
     {
       "id": "src_countries",
@@ -885,7 +915,7 @@
       "endpoint": "https://restcountries.com/v3.1",
       "rate_limit": "Unlimited",
       "status": "online",
-      "last_verified": "2026-11-22T18:40:08.540Z"
+      "last_verified": "2026-11-24T15:55:36.571Z"
     },
     {
       "id": "src_geography",
@@ -897,7 +927,7 @@
       "endpoint": "https://geocoding-api.open-meteo.com/v1",
       "rate_limit": "10,000 req/day",
       "status": "online",
-      "last_verified": "2026-11-22T18:40:08.540Z"
+      "last_verified": "2026-11-24T15:55:36.571Z"
     },
     {
       "id": "src_openlibrary",
@@ -909,7 +939,7 @@
       "endpoint": "https://openlibrary.org/search.json",
       "rate_limit": "100 req/5min",
       "status": "online",
-      "last_verified": "2026-11-22T18:40:08.540Z"
+      "last_verified": "2026-11-24T15:55:36.571Z"
     },
     {
       "id": "src_github",
@@ -921,7 +951,7 @@
       "endpoint": "https://api.github.com/search/repositories",
       "rate_limit": "60 req/hr unauth",
       "status": "online",
-      "last_verified": "2026-11-22T18:40:08.540Z"
+      "last_verified": "2026-11-24T15:55:36.571Z"
     },
     {
       "id": "src_nasa",
@@ -933,7 +963,7 @@
       "endpoint": "https://images-api.nasa.gov/search",
       "rate_limit": "Unlimited",
       "status": "online",
-      "last_verified": "2026-11-22T18:40:08.540Z"
+      "last_verified": "2026-11-24T15:55:36.571Z"
     },
     {
       "id": "src_technews",
@@ -945,7 +975,7 @@
       "endpoint": "https://hn.algolia.com/api/v1/search",
       "rate_limit": "10,000 req/hr",
       "status": "online",
-      "last_verified": "2026-11-22T18:40:08.540Z"
+      "last_verified": "2026-11-24T15:55:36.571Z"
     },
     {
       "id": "src_biodiversity",
@@ -957,7 +987,7 @@
       "endpoint": "https://api.gbif.org/v1/species/search",
       "rate_limit": "Unlimited",
       "status": "online",
-      "last_verified": "2026-11-22T18:40:08.540Z"
+      "last_verified": "2026-11-24T15:55:36.571Z"
     },
     {
       "id": "src_stackoverflow",
@@ -969,7 +999,7 @@
       "endpoint": "https://api.stackexchange.com/2.3",
       "rate_limit": "300 req/day unauth",
       "status": "online",
-      "last_verified": "2026-11-22T18:40:08.540Z"
+      "last_verified": "2026-11-24T15:55:36.571Z"
     },
     {
       "id": "src_finance",
@@ -981,7 +1011,7 @@
       "endpoint": "https://open.er-api.com/v6/latest/USD",
       "rate_limit": "Unlimited",
       "status": "online",
-      "last_verified": "2026-11-22T18:40:08.540Z"
+      "last_verified": "2026-11-24T15:55:36.571Z"
     },
     {
       "id": "src_dictionary",
@@ -993,7 +1023,7 @@
       "endpoint": "https://api.dictionaryapi.dev/api/v2",
       "rate_limit": "Unlimited",
       "status": "online",
-      "last_verified": "2026-11-22T18:40:08.540Z"
+      "last_verified": "2026-11-24T15:55:36.571Z"
     },
     {
       "id": "src_cbu",
@@ -1005,7 +1035,7 @@
       "endpoint": "https://cbu.uz/uz/arkhiv-kursov-valyut/json/",
       "rate_limit": "Unlimited",
       "status": "online",
-      "last_verified": "2026-11-22T18:40:08.540Z"
+      "last_verified": "2026-11-24T15:55:36.571Z"
     },
     {
       "id": "src_clinicaltrials",
@@ -1017,7 +1047,7 @@
       "endpoint": "https://clinicaltrials.gov/api/v2/studies",
       "rate_limit": "Unlimited",
       "status": "online",
-      "last_verified": "2026-11-22T18:40:08.540Z"
+      "last_verified": "2026-11-24T15:55:36.571Z"
     },
     {
       "id": "src_osm",
@@ -1029,7 +1059,7 @@
       "endpoint": "https://nominatim.openstreetmap.org/search",
       "rate_limit": "1 req/s",
       "status": "online",
-      "last_verified": "2026-11-22T18:40:08.540Z"
+      "last_verified": "2026-11-24T15:55:36.571Z"
     },
     {
       "id": "src_archive",
@@ -1041,7 +1071,7 @@
       "endpoint": "https://archive.org/advancedsearch.php",
       "rate_limit": "Unlimited",
       "status": "online",
-      "last_verified": "2026-11-22T18:40:08.540Z"
+      "last_verified": "2026-11-24T15:55:36.571Z"
     },
     {
       "id": "src_npm",
@@ -1053,7 +1083,7 @@
       "endpoint": "https://registry.npmjs.org/-/v1/search",
       "rate_limit": "Unlimited",
       "status": "online",
-      "last_verified": "2026-11-22T18:40:08.540Z"
+      "last_verified": "2026-11-24T15:55:36.571Z"
     },
     {
       "id": "src_pypi",
@@ -1065,7 +1095,7 @@
       "endpoint": "https://pypi.org/pypi/{pkg}/json",
       "rate_limit": "Unlimited",
       "status": "online",
-      "last_verified": "2026-11-22T18:40:08.540Z"
+      "last_verified": "2026-11-24T15:55:36.571Z"
     },
     {
       "id": "src_alquran",
@@ -1077,7 +1107,7 @@
       "endpoint": "https://api.alquran.cloud/v1",
       "rate_limit": "Unlimited",
       "status": "online",
-      "last_verified": "2026-11-22T18:40:08.540Z"
+      "last_verified": "2026-11-24T15:55:36.571Z"
     }
   ],
   "search_history": [

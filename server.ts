@@ -10,6 +10,7 @@ import {
   buildSystemPrompt,
   DEFAULT_MODEL,
   FAST_MODEL,
+  RESILIENT_FALLBACK_MODELS,
   formatAIError,
   resolveModelAndThinking,
   generateConversationTitle,
@@ -19,6 +20,9 @@ import {
   generateImageArtwork,
   isImageGenerationIntent,
   isRateLimitOrTransient,
+  markModelTransientFailure,
+  clearModelCooldown,
+  orderAttemptsByHealth,
   sleep,
   tryEvaluateDeterministicMath,
   Tools,
@@ -46,13 +50,17 @@ app.use(express.json({ limit: '25mb' }));
 app.use(express.urlencoded({ extended: true, limit: '25mb' }));
 
 function resolvePublicBaseUrl(req: express.Request): string {
+  const fwdHost = (req.headers['x-forwarded-host'] as string)?.split(',')[0]?.trim();
+  const reqHost = fwdHost || req.get('host');
+  const proto = (req.headers['x-forwarded-proto'] as string)?.split(',')[0]?.trim() || req.protocol || 'https';
+  if (reqHost && !reqHost.startsWith('127.0.0.1') && !reqHost.startsWith('localhost')) {
+    return `${proto}://${reqHost}`.replace(/\/+$/, '');
+  }
   const configured = process.env.APP_URL?.trim();
   if (configured && /^https?:\/\//i.test(configured) && !configured.includes('MY_APP_URL')) {
     return configured.replace(/\/+$/, '');
   }
-  const proto = (req.headers['x-forwarded-proto'] as string)?.split(',')[0]?.trim() || req.protocol || 'https';
-  const host = (req.headers['x-forwarded-host'] as string)?.split(',')[0]?.trim() || req.get('host') || `localhost:${PORT}`;
-  return `${proto}://${host}`.replace(/\/+$/, '');
+  return `${proto}://${reqHost || `localhost:${PORT}`}`.replace(/\/+$/, '');
 }
 
 app.get(['/health', '/api/health'], (_req, res) => {
@@ -326,7 +334,12 @@ app.post('/api/chat/stream', async (req, res) => {
   res.flushHeaders?.();
 
   const sendEvent = (event: string, data: any) => {
-    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    if (res.writableEnded || res.destroyed) return;
+    try {
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    } catch {
+      // ignore write on closed stream
+    }
   };
 
   try {
@@ -446,11 +459,12 @@ app.post('/api/chat/stream', async (req, res) => {
       }
     }
 
-    // 2. RAG Context Retrieval if enabled (skip on pure math / greetings)
+    // 2. Database & RAG Context Retrieval if enabled (skip on pure math / greetings)
     const isDirectNonSearchPrompt = shouldSkipWorldSearchForDirectPrompt(normalizedMessage);
     const liveSearchNeeded = needsLiveWorldSearch(normalizedMessage);
-    if (useRAG && !isDirectNonSearchPrompt) {
-      const chunks = db.searchDocumentChunks(normalizedMessage, 3);
+    if ((useRAG || agentId === 'studio') && !isDirectNonSearchPrompt) {
+      const chunks = db.searchDocumentChunks(normalizedMessage, 4);
+      const relevantMemories = db.searchMemories(userId, normalizedMessage, 4);
       if (chunks.length > 0) {
         retrievedContext +=
           `\n### RETRIEVED KNOWLEDGE BASE CONTEXT:\n` +
@@ -461,6 +475,33 @@ app.post('/api/chat/stream', async (req, res) => {
         });
         sendEvent('tool_call', { tool: 'Knowledge Base', count: chunks.length });
       }
+      if (relevantMemories.length > 0) {
+        retrievedContext +=
+          `\n### VERIFIED DATABASE MEMORY RECORDS:\n` +
+          relevantMemories.map((m) => `[${m.category}] ${m.content}`).join('\n');
+        toolsUsed.push({
+          tool: 'memory_search',
+          detail: `Matched ${relevantMemories.length} database memory entries`,
+        });
+        sendEvent('tool_call', { tool: 'Database Memory', count: relevantMemories.length });
+      }
+      if (agentId === 'studio') {
+        const studioDocs = db.getDocuments(userId);
+        if (chunks.length === 0 && studioDocs.length > 0) {
+          const studioExcerpt = studioDocs
+            .slice(0, 3)
+            .map((d) => `[Studio KB: ${d.title}]\n${d.content.slice(0, 1800)}`)
+            .join('\n\n');
+          retrievedContext += `\n### STUDIO KNOWLEDGE BASE DOCUMENTS:\n${studioExcerpt}\n`;
+          toolsUsed.push({
+            tool: 'studio_kb_lookup',
+            detail: `Loaded ${Math.min(3, studioDocs.length)} Studio Knowledge Base documents`,
+          });
+          sendEvent('tool_call', { tool: 'Studio KB', count: Math.min(3, studioDocs.length) });
+        } else if (chunks.length === 0 && relevantMemories.length === 0) {
+          retrievedContext += `\n### DATABASE CHECK RESULT:\nNo matching records found in the internal Knowledge Base or user_memories table for this question.\n`;
+        }
+      }
     }
 
     // 2b. Exact deterministic math verification if user asks an arithmetic expression
@@ -469,18 +510,20 @@ app.post('/api/chat/stream', async (req, res) => {
       retrievedContext += `\n### VERIFIED EXACT COMPUTATION:\n${exactMath}\n`;
     }
 
-    // 3. Global Academic, Economic, Medical & Worldwide Databases Search (live queries only + strict 1250ms budget)
+    // 3. Global Academic, Economic, Medical & Worldwide Databases Search (live queries only + responsive budget)
+    let fallbackSearchRecords: Array<{ title: string; snippet: string; url: string; source?: string }> = [];
     if (useWebSearch && !isDirectNonSearchPrompt && liveSearchNeeded) {
       sendEvent('status', { message: 'Searching...' });
       const userLang = db.getUserSettings(userId).language;
-      const searchRes = await Promise.race([
-        (async () => {
-          const englishQuery = await expandQueryForWorldDatabases(normalizedMessage);
-          return executeGlobalSearch(normalizedMessage, userLang, undefined, englishQuery);
-        })(),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 1250)),
-      ]);
+      const searchBudgetMs = reasoningMode === 'fast' || reasoningMode === 'lite' ? 1500 : 2250;
+      const searchRes = await executeGlobalSearch(normalizedMessage, userLang, undefined, undefined, searchBudgetMs);
       if (searchRes && searchRes.citations.length > 0) {
+        fallbackSearchRecords = searchRes.citations.slice(0, 4).map((c) => ({
+          title: c.title,
+          snippet: c.snippet,
+          url: c.url,
+          source: c.source,
+        }));
         searchRes.citations.slice(0, 4).forEach(pushCitation);
         retrievedContext += searchRes.formattedContext;
         toolsUsed.push({
@@ -494,13 +537,14 @@ app.post('/api/chat/stream', async (req, res) => {
       }
     }
 
-    // 4. System Instruction with Agent Persona, Canvas Mode & Custom Directives
-    let systemInstruction = buildSystemPrompt(userId, activeModel, agentId, canvasMode);
+    if (retrievedContext.length > 16000) {
+      retrievedContext = retrievedContext.slice(0, 16000);
+    }
+
+    // 4. System Instruction with Dynamic Database Slot, Agent Persona, Canvas Mode & Custom Directives
+    let systemInstruction = buildSystemPrompt(userId, activeModel, agentId, canvasMode, retrievedContext);
     if (customInstructions?.trim()) {
       systemInstruction = `### USER SESSION DIRECTIVES:\n${customInstructions.trim()}\n\n` + systemInstruction;
-    }
-    if (retrievedContext) {
-      systemInstruction += `\n${retrievedContext}`;
     }
 
     // 5. Build Multi-Turn Contents + Multimodal Vision/PDF Parts on Latest User Turn
@@ -562,7 +606,11 @@ app.post('/api/chat/stream', async (req, res) => {
       !isDirectNonSearchPrompt &&
       (!imageAttachments || imageAttachments.length === 0);
 
-    const makeStreamConfig = (level: ThinkingLevel, abortSignal: AbortSignal, enableGoogleGrounding: boolean) => {
+    const makeStreamConfig = (
+      level: ThinkingLevel | undefined,
+      abortSignal: AbortSignal,
+      enableGoogleGrounding: boolean
+    ) => {
       const enabledTools: any[] = [];
       if (enableGoogleGrounding) {
         enabledTools.push({ googleSearch: {} });
@@ -573,10 +621,14 @@ app.post('/api/chat/stream', async (req, res) => {
       return {
         systemInstruction,
         abortSignal,
-        thinkingConfig: {
-          thinkingLevel: level,
-          ...(level === ThinkingLevel.HIGH ? { includeThoughts: true } : {}),
-        },
+        ...(level
+          ? {
+              thinkingConfig: {
+                thinkingLevel: level,
+                ...(level === ThinkingLevel.HIGH ? { includeThoughts: true } : {}),
+              },
+            }
+          : {}),
         ...(enabledTools.length > 0 ? { tools: enabledTools } : {}),
       };
     };
@@ -584,22 +636,56 @@ app.post('/api/chat/stream', async (req, res) => {
     let fullAssistantReply = '';
     let fullReasoning = '';
 
+    const keepaliveTimer = setInterval(() => {
+      if (!clientClosed && !res.writableEnded) {
+        try {
+          res.write(': keepalive\n\n');
+        } catch {
+          // ignore write after close
+        }
+      }
+    }, 4000);
+
     const consumeStream = async (
       targetModel: string,
-      targetLevel: ThinkingLevel,
+      targetLevel: ThinkingLevel | undefined,
       enableGoogleGrounding: boolean,
-      timeoutMs = 9500
+      timeoutMs = 15000
     ) => {
       const controller = new AbortController();
       activeAbortController = controller;
       let gotAnyChunk = false;
       let timedOut = false;
+      let pendingTokenBuffer = '';
+      let flushedInitialTokens = false;
       const timeoutHandle = setTimeout(() => {
         if (!gotAnyChunk) {
           timedOut = true;
           controller.abort(new Error('Upstream AI request timed out (503)'));
         }
       }, timeoutMs);
+
+      const emitAnswerChunk = (text: string) => {
+        if (!text) return;
+        if (!flushedInitialTokens) {
+          pendingTokenBuffer += text;
+          if (pendingTokenBuffer.length >= 6) {
+            flushedInitialTokens = true;
+            if (firstAnswerTokenAt === null) {
+              firstAnswerTokenAt = Date.now();
+            }
+            fullAssistantReply += pendingTokenBuffer;
+            sendEvent('token', { token: pendingTokenBuffer });
+            pendingTokenBuffer = '';
+          }
+          return;
+        }
+        if (firstAnswerTokenAt === null) {
+          firstAnswerTokenAt = Date.now();
+        }
+        fullAssistantReply += text;
+        sendEvent('token', { token: text });
+      };
 
       try {
         const stream = await ai.models.generateContentStream({
@@ -624,19 +710,11 @@ app.post('/api/chat/stream', async (req, res) => {
                 fullReasoning += part.text;
                 sendEvent('reasoning_delta', { delta: part.text });
               } else if (part.text) {
-                if (firstAnswerTokenAt === null) {
-                  firstAnswerTokenAt = Date.now();
-                }
-                fullAssistantReply += part.text;
-                sendEvent('token', { token: part.text });
+                emitAnswerChunk(part.text);
               }
             }
           } else if (chunk.text) {
-            if (firstAnswerTokenAt === null) {
-              firstAnswerTokenAt = Date.now();
-            }
-            fullAssistantReply += chunk.text;
-            sendEvent('token', { token: chunk.text });
+            emitAnswerChunk(chunk.text);
           }
 
           // Capture native Google Search grounding chunks if present (cap total citations cleanly)
@@ -661,6 +739,16 @@ app.post('/api/chat/stream', async (req, res) => {
             }
           }
         }
+
+        // Flush short genuine replies (e.g. "360", "Ha", "OK") only when stream completed normally
+        if (!clientClosed && pendingTokenBuffer) {
+          if (firstAnswerTokenAt === null) {
+            firstAnswerTokenAt = Date.now();
+          }
+          fullAssistantReply += pendingTokenBuffer;
+          sendEvent('token', { token: pendingTokenBuffer });
+          pendingTokenBuffer = '';
+        }
       } catch (err: any) {
         if (timedOut) {
           throw new Error('Upstream AI request timed out (503)');
@@ -671,53 +759,129 @@ app.post('/api/chat/stream', async (req, res) => {
       }
     };
 
+    const pairedModel = activeModel === FAST_MODEL ? DEFAULT_MODEL : FAST_MODEL;
+    const pairedLevel = pairedModel === FAST_MODEL ? ThinkingLevel.MINIMAL : ThinkingLevel.LOW;
+    const rawAttempts: Array<{
+      model: string;
+      level?: ThinkingLevel;
+      grounding: boolean;
+      timeoutMs: number;
+    }> = [
+      {
+        model: activeModel,
+        level: thinkingLevel,
+        grounding: shouldUseGoogleGrounding,
+        timeoutMs: thinkingLevel === ThinkingLevel.HIGH || shouldUseGoogleGrounding ? 6500 : 3500,
+      },
+      {
+        model: pairedModel,
+        level: pairedLevel,
+        grounding: false,
+        timeoutMs: 3200,
+      },
+      {
+        model: RESILIENT_FALLBACK_MODELS[0],
+        grounding: false,
+        timeoutMs: 12000,
+      },
+      {
+        model: RESILIENT_FALLBACK_MODELS[1],
+        grounding: false,
+        timeoutMs: 12000,
+      },
+    ];
+    const seenAttemptKeys = new Set<string>();
+    const streamAttempts = orderAttemptsByHealth(
+      rawAttempts.filter((a) => {
+        const key = `${a.model}:${a.grounding}`;
+        if (seenAttemptKeys.has(key)) return false;
+        seenAttemptKeys.add(key);
+        return true;
+      })
+    );
+
     try {
-      const stage1Timeout =
-        activeModel === FAST_MODEL && !shouldUseGoogleGrounding
-          ? 8500
-          : shouldUseGoogleGrounding
-          ? 4200
-          : 2800;
-      await consumeStream(activeModel, thinkingLevel, shouldUseGoogleGrounding, stage1Timeout);
-    } catch (streamErr: any) {
-      if (clientClosed) {
-        res.end();
-        return;
-      }
-      if ((isRateLimitOrTransient(streamErr) || shouldUseGoogleGrounding) && fullAssistantReply.length === 0) {
-        // Stage 2: Fast failover to FAST_MODEL
-        modelUsed = FAST_MODEL;
-        const alreadyFastNoTools = activeModel === FAST_MODEL && !shouldUseGoogleGrounding;
-        sendEvent('status', { message: `Retrying automatically (${FAST_MODEL})...` });
-        await sleep(alreadyFastNoTools ? 250 : 80);
-        if (clientClosed) {
-          res.end();
-          return;
+      let lastStreamErr: any = null;
+      for (let i = 0; i < streamAttempts.length; i++) {
+        if (clientClosed) break;
+        const attempt = streamAttempts[i];
+        modelUsed = attempt.model;
+        if (i > 0) {
+          sendEvent('status', { message: `Switching to responsive node (${attempt.model})...` });
         }
         try {
-          await consumeStream(FAST_MODEL, ThinkingLevel.MINIMAL, false, 9500);
-        } catch (err2: any) {
-          if (clientClosed) {
-            res.end();
-            return;
+          await consumeStream(attempt.model, attempt.level, attempt.grounding, attempt.timeoutMs);
+          clearModelCooldown(attempt.model);
+          lastStreamErr = null;
+          break;
+        } catch (attemptErr: any) {
+          lastStreamErr = attemptErr;
+          if (isRateLimitOrTransient(attemptErr)) {
+            markModelTransientFailure(attempt.model);
           }
-          if (isRateLimitOrTransient(err2) && fullAssistantReply.length === 0) {
-            // Stage 3: Quick retry on FAST_MODEL
-            modelUsed = FAST_MODEL;
-            sendEvent('status', { message: 'Retrying briefly...' });
-            await sleep(350);
-            if (clientClosed) {
-              res.end();
-              return;
-            }
-            await consumeStream(FAST_MODEL, ThinkingLevel.MINIMAL, false, 11000);
-          } else {
-            throw err2;
+          if (clientClosed) break;
+          const canRetry =
+            (isRateLimitOrTransient(attemptErr) || attempt.grounding) &&
+            fullAssistantReply.length === 0 &&
+            i < streamAttempts.length - 1;
+          if (!canRetry) {
+            break;
           }
+          await sleep(100);
         }
-      } else {
-        throw streamErr;
       }
+
+      // Final non-streaming rescue if streaming failed transiently with zero output
+      if (!clientClosed && fullAssistantReply.length === 0 && (!lastStreamErr || isRateLimitOrTransient(lastStreamErr))) {
+        try {
+          sendEvent('status', { message: 'Retrying with resilient fallback...' });
+          const rescueResponse = await generateContentWithRetry({
+            model: activeModel,
+            contents,
+            config: {
+              systemInstruction,
+            },
+          });
+          const rescueText = (rescueResponse?.text || '').trim();
+          if (rescueText) {
+            if (firstAnswerTokenAt === null) {
+              firstAnswerTokenAt = Date.now();
+            }
+            fullAssistantReply = rescueText;
+            modelUsed = RESILIENT_FALLBACK_MODELS[0];
+            sendEvent('token', { token: rescueText });
+            lastStreamErr = null;
+          }
+        } catch (rescueErr: any) {
+          lastStreamErr = rescueErr;
+        }
+      }
+
+      // Deterministic factual/math rescue if AI nodes hit transient capacity limits
+      if (!clientClosed && fullAssistantReply.length === 0) {
+        if (exactMath) {
+          const mathAnswer = `**${exactMath}**`;
+          fullAssistantReply = mathAnswer;
+          modelUsed = 'deterministic-calculator';
+          sendEvent('token', { token: mathAnswer });
+          lastStreamErr = null;
+        } else if (fallbackSearchRecords.length > 0) {
+          const synthesized = fallbackSearchRecords
+            .slice(0, 3)
+            .map((rec, idx) => `${idx + 1}. **${rec.title}** (${rec.source || 'Web'}): ${rec.snippet}`)
+            .join('\n\n');
+          fullAssistantReply = synthesized;
+          modelUsed = 'global-knowledge-rescue';
+          sendEvent('token', { token: synthesized });
+          lastStreamErr = null;
+        }
+      }
+
+      if (lastStreamErr && !clientClosed && fullAssistantReply.length === 0) {
+        throw lastStreamErr;
+      }
+    } finally {
+      clearInterval(keepaliveTimer);
     }
 
     const thinkingTimeMs = firstAnswerTokenAt ? Math.max(200, firstAnswerTokenAt - requestStart) : undefined;
@@ -779,11 +943,15 @@ app.post('/api/chat/stream', async (req, res) => {
       thinkingTimeMs,
       model: modelUsed,
     });
-    res.end();
+    if (!res.writableEnded) res.end();
   } catch (err: any) {
-    console.error('Chat stream error:', err);
+    if (isRateLimitOrTransient(err)) {
+      console.warn('Chat stream transient upstream issue:', formatAIError(err));
+    } else {
+      console.error('Chat stream error:', err);
+    }
     sendEvent('error', { message: formatAIError(err) });
-    res.end();
+    if (!res.writableEnded) res.end();
   }
 });
 
@@ -1187,11 +1355,13 @@ Return a JSON object:
 // ----------------------------------------------------
 app.get('/api/health/database', (req, res) => {
   const stats = db.getTableStats();
+  const storage = db.getStorageStats();
   res.json({
     status: 'healthy',
     engine: 'UmidjonAi Relational + Vector Store',
     vector_extension: 'pgvector-compatible (cosine distance)',
     tables_count: Object.keys(stats).length,
+    ...storage,
     uptime_seconds: Math.floor(process.uptime()),
     timestamp: new Date().toISOString(),
   });
@@ -1200,6 +1370,27 @@ app.get('/api/health/database', (req, res) => {
 app.get('/api/database/tables', (req, res) => {
   const stats = db.getTableStats();
   res.json(stats);
+});
+
+app.get('/api/database/export', (req, res) => {
+  const snapshot = db.getRawData();
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="umidjonai_database_backup.json"');
+  res.send(JSON.stringify(snapshot, null, 2));
+});
+
+app.post('/api/database/vector-search', (req, res) => {
+  const { query, topK } = req.body || {};
+  if (!query || typeof query !== 'string' || !query.trim()) {
+    return res.status(400).json({ error: 'Search query is required' });
+  }
+  const start = Date.now();
+  const k = typeof topK === 'number' && topK > 0 && topK <= 50 ? topK : 8;
+  const results = db.searchAllVectors(query.trim(), k);
+  res.json({
+    results,
+    durationMs: Date.now() - start,
+  });
 });
 
 app.post('/api/database/query', (req, res) => {
@@ -1254,10 +1445,26 @@ app.patch('/api/tools/permissions/:id', (req, res) => {
 // 11. VITE INTEGRATION & SERVER STARTUP
 // ----------------------------------------------------
 async function startServer() {
-  const isProd = process.env.NODE_ENV === 'production';
+  const distPath = path.resolve(__dirname, 'dist');
+  const indexHtmlPath = path.resolve(distPath, 'index.html');
+  const hasDistBuild = fs.existsSync(indexHtmlPath);
+  const isDevRunner =
+    process.env.npm_lifecycle_event === 'dev' ||
+    process.argv.some((a) => a.includes('tsx')) ||
+    process.execArgv.some((a) => a.includes('tsx'));
+  const isProd = process.env.NODE_ENV === 'production' || (hasDistBuild && !isDevRunner);
 
   app.all('/api/*', (_req, res) => {
     res.status(404).json({ error: 'API endpoint not found' });
+  });
+
+  app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+    console.error('Unhandled server error:', err);
+    if (res.headersSent) return next(err);
+    if (req.path.startsWith('/api/')) {
+      return res.status(err?.status || 500).json({ error: err?.message || 'Internal server error' });
+    }
+    return res.status(err?.status || 500).send('Internal Server Error');
   });
 
   if (!isProd) {
@@ -1268,14 +1475,12 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.resolve(__dirname, 'dist');
     const assetsPath = path.join(distPath, 'assets');
     if (fs.existsSync(assetsPath)) {
       app.use('/assets', express.static(assetsPath, { maxAge: '1y', immutable: true }));
     }
     app.use(express.static(distPath, { index: false, maxAge: '1d' }));
 
-    const indexHtmlPath = path.resolve(distPath, 'index.html');
     const cachedIndexHtml = fs.existsSync(indexHtmlPath)
       ? fs.readFileSync(indexHtmlPath, 'utf-8')
       : '';

@@ -12,6 +12,8 @@ import {
   User,
   UserProfile,
   DatabaseStats,
+  DatabaseHealth,
+  VectorSearchResult,
 } from '../types';
 
 const TOKEN_KEY = 'nexora_auth_token';
@@ -28,11 +30,28 @@ function getHeaders(isJson = true) {
   return headers;
 }
 
+async function safeJson<T>(res: Response): Promise<T> {
+  const text = await res.text();
+  let parsed: any = null;
+  try {
+    parsed = text ? JSON.parse(text) : {};
+  } catch {
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}: ${res.statusText || 'Server error'}`);
+    }
+    throw new Error('Invalid JSON response from server');
+  }
+  if (!res.ok) {
+    throw new Error(parsed?.error || `Request failed (${res.status})`);
+  }
+  return parsed as T;
+}
+
 export const api = {
   // Auth
   async getMe(): Promise<{ user: User; profile: UserProfile; settings: UserSettings }> {
     const res = await fetch('/api/users/me', { headers: getHeaders() });
-    return res.json();
+    return safeJson(res);
   },
 
   async login(email: string, password: string) {
@@ -41,7 +60,7 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify({ email, password }),
     });
-    const data = await res.json();
+    const data = await safeJson<any>(res);
     if (data.token) setAuthToken(data.token);
     return data;
   },
@@ -52,7 +71,7 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify({ email, username, password }),
     });
-    const data = await res.json();
+    const data = await safeJson<any>(res);
     if (data.token) setAuthToken(data.token);
     return data;
   },
@@ -60,7 +79,8 @@ export const api = {
   // Conversations
   async getConversations(): Promise<Conversation[]> {
     const res = await fetch('/api/conversations', { headers: getHeaders() });
-    return res.json();
+    const data = await safeJson<Conversation[]>(res);
+    return Array.isArray(data) ? data : [];
   },
 
   async createConversation(title?: string, model?: string): Promise<Conversation> {
@@ -69,12 +89,12 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify({ title, model }),
     });
-    return res.json();
+    return safeJson(res);
   },
 
   async getConversation(id: string): Promise<Conversation & { messages: Message[] }> {
     const res = await fetch(`/api/conversations/${id}`, { headers: getHeaders() });
-    return res.json();
+    return safeJson(res);
   },
 
   async updateConversation(id: string, updates: Partial<Conversation>): Promise<Conversation> {
@@ -83,7 +103,7 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify(updates),
     });
-    return res.json();
+    return safeJson(res);
   },
 
   async forkConversation(id: string, upToMessageId?: string): Promise<Conversation & { messages: Message[] }> {
@@ -92,26 +112,29 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify({ upToMessageId }),
     });
-    return res.json();
+    return safeJson(res);
   },
 
   async deleteConversation(id: string): Promise<void> {
-    await fetch(`/api/conversations/${id}`, {
+    const res = await fetch(`/api/conversations/${id}`, {
       method: 'DELETE',
       headers: getHeaders(),
     });
+    if (!res.ok) await safeJson(res);
   },
 
   // Messages
   async getMessages(conversationId: string): Promise<Message[]> {
     const res = await fetch(`/api/messages/${conversationId}`, { headers: getHeaders() });
-    return res.json();
+    const data = await safeJson<Message[]>(res);
+    return Array.isArray(data) ? data : [];
   },
 
   // Memories
   async getMemories(): Promise<Memory[]> {
     const res = await fetch('/api/memories', { headers: getHeaders() });
-    return res.json();
+    const data = await safeJson<Memory[]>(res);
+    return Array.isArray(data) ? data : [];
   },
 
   async createMemory(category: string, content: string, importance = 3): Promise<Memory> {
@@ -120,7 +143,7 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify({ category, content, importance }),
     });
-    return res.json();
+    return safeJson(res);
   },
 
   async updateMemory(id: string, updates: Partial<Memory>): Promise<Memory> {
@@ -129,14 +152,15 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify(updates),
     });
-    return res.json();
+    return safeJson(res);
   },
 
   async deleteMemory(id: string): Promise<void> {
-    await fetch(`/api/memories/${id}`, {
+    const res = await fetch(`/api/memories/${id}`, {
       method: 'DELETE',
       headers: getHeaders(),
     });
+    if (!res.ok) await safeJson(res);
   },
 
   async searchMemories(query: string): Promise<Memory[]> {
@@ -145,13 +169,15 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify({ query }),
     });
-    return res.json();
+    const data = await safeJson<Memory[]>(res);
+    return Array.isArray(data) ? data : [];
   },
 
   // Documents & RAG
   async getDocuments(): Promise<Document[]> {
     const res = await fetch('/api/documents', { headers: getHeaders() });
-    return res.json();
+    const data = await safeJson<Document[]>(res);
+    return Array.isArray(data) ? data : [];
   },
 
   async uploadDocument(title: string, content: string, meta_data?: any): Promise<Document> {
@@ -160,14 +186,15 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify({ title, content, meta_data }),
     });
-    return res.json();
+    return safeJson(res);
   },
 
   async deleteDocument(id: string): Promise<void> {
-    await fetch(`/api/documents/${id}`, {
+    const res = await fetch(`/api/documents/${id}`, {
       method: 'DELETE',
       headers: getHeaders(),
     });
+    if (!res.ok) await safeJson(res);
   },
 
   async searchDocumentChunks(query: string): Promise<DocumentChunk[]> {
@@ -176,18 +203,20 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify({ query }),
     });
-    return res.json();
+    const data = await safeJson<DocumentChunk[]>(res);
+    return Array.isArray(data) ? data : [];
   },
 
   // Autonomous Agent
   async getTasks(): Promise<AgentTask[]> {
     const res = await fetch('/api/agent/tasks', { headers: getHeaders() });
-    return res.json();
+    const data = await safeJson<AgentTask[]>(res);
+    return Array.isArray(data) ? data : [];
   },
 
   async getTask(id: string): Promise<{ task: AgentTask; logs: AgentExecutionLog[] }> {
     const res = await fetch(`/api/agent/tasks/${id}`, { headers: getHeaders() });
-    return res.json();
+    return safeJson(res);
   },
 
   async createAndRunTask(goal: string, agentId = 'research'): Promise<{ task: AgentTask; logs: AgentExecutionLog[] }> {
@@ -196,9 +225,7 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify({ goal, agentId }),
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data?.error || 'Agent execution failed');
-    return data;
+    return safeJson(res);
   },
 
   // Coding Sandbox
@@ -208,7 +235,7 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify({ language, code }),
     });
-    return res.json();
+    return safeJson(res);
   },
 
   async auditCode(language: string, code: string): Promise<any> {
@@ -217,18 +244,18 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify({ language, code }),
     });
-    return res.json();
+    return safeJson(res);
   },
 
   // Database
-  async getDatabaseHealth(): Promise<any> {
+  async getDatabaseHealth(): Promise<DatabaseHealth> {
     const res = await fetch('/api/health/database', { headers: getHeaders() });
-    return res.json();
+    return safeJson(res);
   },
 
   async getDatabaseTables(): Promise<DatabaseStats> {
     const res = await fetch('/api/database/tables', { headers: getHeaders() });
-    return res.json();
+    return safeJson(res);
   },
 
   async runDatabaseQuery(query: string): Promise<any> {
@@ -237,13 +264,30 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify({ query }),
     });
-    return res.json();
+    return safeJson(res);
+  },
+
+  async searchDatabaseVectors(
+    query: string,
+    topK = 8
+  ): Promise<{ results: VectorSearchResult[]; durationMs: number }> {
+    const res = await fetch('/api/database/vector-search', {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ query, topK }),
+    });
+    return safeJson(res);
+  },
+
+  async exportDatabaseBackup(): Promise<any> {
+    const res = await fetch('/api/database/export', { headers: getHeaders() });
+    return safeJson(res);
   },
 
   // Settings & Config
   async getSettings(): Promise<UserSettings> {
     const res = await fetch('/api/settings', { headers: getHeaders() });
-    return res.json();
+    return safeJson(res);
   },
 
   async updateSettings(updates: Partial<UserSettings>): Promise<UserSettings> {
@@ -252,12 +296,12 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify(updates),
     });
-    return res.json();
+    return safeJson(res);
   },
 
   async getModelConfig(): Promise<ModelConfig> {
     const res = await fetch('/api/models/config', { headers: getHeaders() });
-    return res.json();
+    return safeJson(res);
   },
 
   async updateModelConfig(updates: Partial<ModelConfig>): Promise<ModelConfig> {
@@ -266,17 +310,19 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify(updates),
     });
-    return res.json();
+    return safeJson(res);
   },
 
   async getUsageStats(): Promise<any[]> {
     const res = await fetch('/api/stats/usage', { headers: getHeaders() });
-    return res.json();
+    const data = await safeJson<any[]>(res);
+    return Array.isArray(data) ? data : [];
   },
 
   async getToolPermissions(): Promise<ToolPermission[]> {
     const res = await fetch('/api/tools/permissions', { headers: getHeaders() });
-    return res.json();
+    const data = await safeJson<ToolPermission[]>(res);
+    return Array.isArray(data) ? data : [];
   },
 
   async updateToolPermission(id: string, is_enabled: boolean, requires_confirmation: boolean): Promise<ToolPermission> {
@@ -285,7 +331,7 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify({ is_enabled, requires_confirmation }),
     });
-    return res.json();
+    return safeJson(res);
   },
 
   // Global Internet & Academic Search
@@ -295,27 +341,31 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify({ query, lang, sources }),
     });
-    return res.json();
+    return safeJson(res);
   },
 
   async getKnowledgeSources(): Promise<any[]> {
     const res = await fetch('/api/knowledge/sources', { headers: getHeaders() });
-    return res.json();
+    const data = await safeJson<any[]>(res);
+    return Array.isArray(data) ? data : [];
   },
 
   async getSearchHistory(): Promise<any[]> {
     const res = await fetch('/api/knowledge/history', { headers: getHeaders() });
-    return res.json();
+    const data = await safeJson<any[]>(res);
+    return Array.isArray(data) ? data : [];
   },
 
   async getAgents(): Promise<any[]> {
     const res = await fetch('/api/agents', { headers: getHeaders() });
-    return res.json();
+    const data = await safeJson<any[]>(res);
+    return Array.isArray(data) ? data : [];
   },
 
   async getAuditLogs(): Promise<any[]> {
     const res = await fetch('/api/audit/logs', { headers: getHeaders() });
-    return res.json();
+    const data = await safeJson<any[]>(res);
+    return Array.isArray(data) ? data : [];
   },
 
   async editMessage(id: string, content: string): Promise<any> {
@@ -324,14 +374,15 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify({ content }),
     });
-    return res.json();
+    return safeJson(res);
   },
 
   async deleteMessage(id: string): Promise<void> {
-    await fetch(`/api/messages/${id}`, {
+    const res = await fetch(`/api/messages/${id}`, {
       method: 'DELETE',
       headers: getHeaders(),
     });
+    if (!res.ok) await safeJson(res);
   },
 
   async refineCanvas(code: string, language: string, instruction: string): Promise<{ updatedCode: string; error?: string }> {
@@ -340,6 +391,6 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify({ code, language, instruction }),
     });
-    return res.json();
+    return safeJson(res);
   },
 };

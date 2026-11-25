@@ -105,6 +105,15 @@ export const MemoryDashboardView: React.FC<MemoryDashboardViewProps> = ({ langua
     loadData();
   }, []);
 
+  useEffect(() => {
+    if (!showAddModal) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowAddModal(false);
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [showAddModal]);
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newContent.trim()) return;
@@ -240,8 +249,21 @@ export const MemoryDashboardView: React.FC<MemoryDashboardViewProps> = ({ langua
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t.searchPh}
-              className="w-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl pl-8 pr-3 py-2 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
+              className="w-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl pl-8 pr-8 py-2 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  loadData();
+                }}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded"
+                aria-label="Clear search"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </form>
         </div>
 
@@ -379,8 +401,14 @@ export const MemoryDashboardView: React.FC<MemoryDashboardViewProps> = ({ langua
 
       {/* Add Memory Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 bg-black/55 dark:bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-6 shadow-2xl text-[var(--text-primary)]">
+        <div
+          onClick={() => setShowAddModal(false)}
+          className="fixed inset-0 bg-black/55 dark:bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="animate-umidjon-modal-enter w-full max-w-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-6 shadow-2xl text-[var(--text-primary)]"
+          >
             <h3 className="font-display text-base font-bold text-[var(--text-primary)] mb-1">{t.modalTitle}</h3>
             <p className="text-xs text-[var(--text-muted)] mb-4">{t.modalHint}</p>
 

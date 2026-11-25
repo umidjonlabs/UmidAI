@@ -15,6 +15,7 @@ import {
   Download,
   MessageSquareDashed,
   Palette,
+  Search,
 } from 'lucide-react';
 import { User, UserProfile, UserSettings } from '../types';
 import { BACKDROP_STYLES, BackdropStyle, DESIGN_PRESETS, DesignPresetId } from '../types/design';
@@ -44,6 +45,7 @@ interface HeaderProps {
   backdropStyle?: BackdropStyle;
   onChangeBackdropStyle?: (style: BackdropStyle) => void;
   onOpenDesignGallery?: () => void;
+  onOpenCommandPalette?: () => void;
 }
 
 const getModelModes = (lang: string): Array<{
@@ -136,6 +138,7 @@ export const Header: React.FC<HeaderProps> = ({
   backdropStyle = 'orbital_brand',
   onChangeBackdropStyle,
   onOpenDesignGallery,
+  onOpenCommandPalette,
 }) => {
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [designMenuOpen, setDesignMenuOpen] = useState(false);
@@ -247,13 +250,22 @@ export const Header: React.FC<HeaderProps> = ({
   const filteredPresets = DESIGN_PRESETS.filter((p) => designFilter === 'all' || p.mode === designFilter);
 
   return (
-    <header className="h-14 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/90 backdrop-blur-md px-3 sm:px-5 flex items-center justify-between gap-4 z-30 shrink-0 sticky top-0">
+    <header className="h-14 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/90 backdrop-blur-md px-2.5 sm:px-5 flex items-center justify-between gap-2 sm:gap-4 z-30 shrink-0 sticky top-0">
       {/* Left Zone: Sidebar Toggle + Clean Model Picker */}
-      <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
         <button
           type="button"
           onClick={onToggleSidebar}
-          className="lg:hidden p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+          className="p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
+          title={
+            lang === 'uz_latn'
+              ? 'Yon panelni ochish/yopish (Ctrl+B)'
+              : lang === 'uz_cyrl'
+              ? 'Ён панелни очиш/ёпиш (Ctrl+B)'
+              : lang === 'ru'
+              ? 'Скрыть/показать панель (Ctrl+B)'
+              : 'Toggle sidebar (Ctrl+B)'
+          }
           aria-label="Toggle sidebar"
         >
           <PanelLeft className="w-4 h-4" />
@@ -325,7 +337,7 @@ export const Header: React.FC<HeaderProps> = ({
           )}
 
           {modelMenuOpen && (
-            <div className="absolute left-0 mt-1.5 w-80 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-xl p-1.5 z-50">
+            <div className="animate-umidjon-modal-enter absolute left-0 mt-1.5 w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-xl p-1.5 z-50">
               {modelModes.map((mode) => {
                 const Icon = mode.icon;
                 const isSelected = mode.id === reasoningMode;
@@ -337,7 +349,7 @@ export const Header: React.FC<HeaderProps> = ({
                       onChangeReasoningMode(mode.id);
                       setModelMenuOpen(false);
                     }}
-                    className={`w-full text-left flex items-start gap-3 p-2.5 rounded-xl transition-colors ${
+                    className={`w-full text-left flex items-start gap-3 p-2.5 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 ${
                       isSelected
                         ? 'bg-black/5 dark:bg-white/10'
                         : 'hover:bg-black/[0.03] dark:hover:bg-white/5'
@@ -370,13 +382,33 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      {/* Right Zone: Audio Stop (if active), Language, Export, Theme, Settings, Avatar */}
-      <div className="flex items-center gap-2 shrink-0">
+      {/* Right Zone: Command Jump, Audio Stop, Language, Export, Design Studio, Theme, Settings, Avatar */}
+      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        {onOpenCommandPalette && (
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            className="hidden sm:flex items-center gap-2 h-8 px-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
+            title={
+              lang === 'uz_latn'
+                ? 'Tezkor qidiruv (Ctrl+K)'
+                : lang === 'uz_cyrl'
+                ? 'Тезкор қидирув (Ctrl+K)'
+                : lang === 'ru'
+                ? 'Быстрый переход (Ctrl+K)'
+                : 'Quick jump (Ctrl+K)'
+            }
+          >
+            <Search className="w-3.5 h-3.5 shrink-0" />
+            <kbd className="text-[10px] font-mono opacity-80">Ctrl+K</kbd>
+          </button>
+        )}
+
         {isSpeaking && (
           <button
             type="button"
             onClick={stopSpeaking}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-medium whitespace-nowrap shrink-0"
+            className="flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-medium whitespace-nowrap shrink-0"
             title={stopVoiceLabel}
           >
             <Volume2 className="w-3.5 h-3.5" />
@@ -384,7 +416,7 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
         )}
 
-        <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] shrink-0">
+        <div className="flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] shrink-0">
           <Globe className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
           <select
             aria-label="Language"
@@ -411,7 +443,7 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={onToggleTemporaryChat}
-            className={`p-2 rounded-lg transition-colors shrink-0 ${
+            className={`p-2 rounded-lg transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 ${
               isTemporaryChat
                 ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
                 : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10'
@@ -427,7 +459,7 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={onExportChat}
-            className="p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0"
+            className="p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
             title={exportTitle}
             aria-label={exportTitle}
           >
@@ -440,7 +472,7 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={() => setDesignMenuOpen((prev) => !prev)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:opacity-90 transition-opacity shrink-0"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:opacity-90 transition-opacity shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
               title={designTitle}
               aria-label={designTitle}
             >
@@ -457,7 +489,7 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
 
             {designMenuOpen && (
-              <div className="absolute right-0 mt-1.5 w-84 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-2xl p-2.5 z-50 flex flex-col gap-2">
+              <div className="animate-umidjon-modal-enter absolute right-0 mt-1.5 w-84 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-2xl p-2.5 z-50 flex flex-col gap-2">
                 {onChangeBackdropStyle && (
                   <div className="pb-2 border-b border-[var(--border-subtle)] space-y-1.5">
                     <div className="px-1 flex items-center justify-between text-[11px] font-semibold text-[var(--text-muted)]">
@@ -576,7 +608,7 @@ export const Header: React.FC<HeaderProps> = ({
         <button
           type="button"
           onClick={onToggleTheme}
-          className="p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0"
+          className="p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
           title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
           aria-label="Toggle theme"
         >
@@ -586,7 +618,7 @@ export const Header: React.FC<HeaderProps> = ({
         <button
           type="button"
           onClick={onOpenSettings}
-          className="p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0"
+          className="p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
           title={settingsTitle}
           aria-label={settingsTitle}
         >
@@ -596,7 +628,7 @@ export const Header: React.FC<HeaderProps> = ({
         <button
           type="button"
           onClick={onOpenSettings}
-          className="w-8 h-8 rounded-full bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center text-xs font-semibold tracking-tight shrink-0"
+          className="hidden sm:flex w-8 h-8 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] items-center justify-center text-xs font-semibold tracking-tight shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
           title={displayName}
         >
           {initials || 'UA'}

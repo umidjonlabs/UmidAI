@@ -151,7 +151,7 @@ export async function translateQueryToEnglishFree(query: string): Promise<string
   try {
     const res = await fetchJson(
       `https://api.mymemory.translated.net/get?q=${encodeURIComponent(srcText.slice(0, 260))}&langpair=${srcLang}|en`,
-      950
+      650
     );
     const translated = res?.responseData?.translatedText;
     if (
@@ -758,50 +758,90 @@ function describeWmoWeatherCode(code: number | undefined): string {
   return 'Mixed conditions';
 }
 
+const FAST_WEATHER_CITIES: Array<{
+  pattern: RegExp;
+  name: string;
+  country: string;
+  country_code: string;
+  latitude: number;
+  longitude: number;
+  timezone: string;
+}> = [
+  { pattern: /(?:^|[^\p{L}\p{N}_])(toshkent|tashkent|тошкент|ташкент)(?=$|[^\p{L}\p{N}_])/iu, name: 'Tashkent', country: 'Uzbekistan', country_code: 'UZ', latitude: 41.2995, longitude: 69.2401, timezone: 'Asia/Tashkent' },
+  { pattern: /(?:^|[^\p{L}\p{N}_])(samarqand|samarkand|самарқанд|самарканд)(?=$|[^\p{L}\p{N}_])/iu, name: 'Samarkand', country: 'Uzbekistan', country_code: 'UZ', latitude: 39.6542, longitude: 66.9597, timezone: 'Asia/Samarkand' },
+  { pattern: /(?:^|[^\p{L}\p{N}_])(buxoro|bukhara|бухоро|бухара)(?=$|[^\p{L}\p{N}_])/iu, name: 'Bukhara', country: 'Uzbekistan', country_code: 'UZ', latitude: 39.7747, longitude: 64.4286, timezone: 'Asia/Samarkand' },
+  { pattern: /(?:^|[^\p{L}\p{N}_])(andijon|andijan|андижон|андижан)(?=$|[^\p{L}\p{N}_])/iu, name: 'Andijan', country: 'Uzbekistan', country_code: 'UZ', latitude: 40.7821, longitude: 72.3442, timezone: 'Asia/Tashkent' },
+  { pattern: /(?:^|[^\p{L}\p{N}_])(farg'?ona|fergana|фарғона|фергана)(?=$|[^\p{L}\p{N}_])/iu, name: 'Fergana', country: 'Uzbekistan', country_code: 'UZ', latitude: 40.3842, longitude: 71.7843, timezone: 'Asia/Tashkent' },
+  { pattern: /(?:^|[^\p{L}\p{N}_])(namangan|наманган)(?=$|[^\p{L}\p{N}_])/iu, name: 'Namangan', country: 'Uzbekistan', country_code: 'UZ', latitude: 40.9983, longitude: 71.6726, timezone: 'Asia/Tashkent' },
+  { pattern: /(?:^|[^\p{L}\p{N}_])(nukus|нукус|qoraqalpog'?iston)(?=$|[^\p{L}\p{N}_])/iu, name: 'Nukus', country: 'Uzbekistan', country_code: 'UZ', latitude: 42.4531, longitude: 59.6103, timezone: 'Asia/Samarkand' },
+  { pattern: /(?:^|[^\p{L}\p{N}_])(urganch|urgench|xorazm|урганч|хоразм)(?=$|[^\p{L}\p{N}_])/iu, name: 'Urgench', country: 'Uzbekistan', country_code: 'UZ', latitude: 41.55, longitude: 60.6333, timezone: 'Asia/Samarkand' },
+  { pattern: /(?:^|[^\p{L}\p{N}_])(qarshi|карши|қарши|qashqadaryo)(?=$|[^\p{L}\p{N}_])/iu, name: 'Qarshi', country: 'Uzbekistan', country_code: 'UZ', latitude: 38.8606, longitude: 65.7891, timezone: 'Asia/Samarkand' },
+  { pattern: /(?:^|[^\p{L}\p{N}_])(termiz|termez|термиз|термез|surxondaryo)(?=$|[^\p{L}\p{N}_])/iu, name: 'Termez', country: 'Uzbekistan', country_code: 'UZ', latitude: 37.2242, longitude: 67.2783, timezone: 'Asia/Samarkand' },
+  { pattern: /(?:^|[^\p{L}\p{N}_])(navoiy|navoi|навоий|навои)(?=$|[^\p{L}\p{N}_])/iu, name: 'Navoi', country: 'Uzbekistan', country_code: 'UZ', latitude: 40.0844, longitude: 65.3792, timezone: 'Asia/Samarkand' },
+  { pattern: /(?:^|[^\p{L}\p{N}_])(jizzax|jizzakh|жиззах|джизак)(?=$|[^\p{L}\p{N}_])/iu, name: 'Jizzakh', country: 'Uzbekistan', country_code: 'UZ', latitude: 40.1158, longitude: 67.8422, timezone: 'Asia/Tashkent' },
+  { pattern: /(?:^|[^\p{L}\p{N}_])(guliston|sirdaryo|гулистон|сирдарё)(?=$|[^\p{L}\p{N}_])/iu, name: 'Guliston', country: 'Uzbekistan', country_code: 'UZ', latitude: 40.4897, longitude: 68.7842, timezone: 'Asia/Tashkent' },
+  { pattern: /(?:^|[^\p{L}\p{N}_])(qo'?qon|kokand|қўқон|коканд)(?=$|[^\p{L}\p{N}_])/iu, name: 'Kokand', country: 'Uzbekistan', country_code: 'UZ', latitude: 40.5286, longitude: 70.9425, timezone: 'Asia/Tashkent' },
+  { pattern: /(?:^|[^\p{L}\p{N}_])(moskva|moscow|москва|москве)(?=$|[^\p{L}\p{N}_])/iu, name: 'Moscow', country: 'Russia', country_code: 'RU', latitude: 55.7558, longitude: 37.6173, timezone: 'Europe/Moscow' },
+  { pattern: /(?:^|[^\p{L}\p{N}_])(dubay|dubai|дубай|дубае)(?=$|[^\p{L}\p{N}_])/iu, name: 'Dubai', country: 'United Arab Emirates', country_code: 'AE', latitude: 25.2048, longitude: 55.2708, timezone: 'Asia/Dubai' },
+  { pattern: /(?:^|[^\p{L}\p{N}_])(istanbul|istambul|истанбул|стамбул)(?=$|[^\p{L}\p{N}_])/iu, name: 'Istanbul', country: 'Turkey', country_code: 'TR', latitude: 41.0082, longitude: 28.9784, timezone: 'Europe/Istanbul' },
+  { pattern: /(?:^|[^\p{L}\p{N}_])(london|лондон|лондоне)(?=$|[^\p{L}\p{N}_])/iu, name: 'London', country: 'United Kingdom', country_code: 'GB', latitude: 51.5072, longitude: -0.1276, timezone: 'Europe/London' },
+  { pattern: /(?:^|[^\p{L}\p{N}_])(new\s+york|nyu-york|нью-йорк)(?=$|[^\p{L}\p{N}_])/iu, name: 'New York', country: 'United States', country_code: 'US', latitude: 40.7128, longitude: -74.006, timezone: 'America/New_York' },
+  { pattern: /(?:^|[^\p{L}\p{N}_])(seul|seoul|сеул)(?=$|[^\p{L}\p{N}_])/iu, name: 'Seoul', country: 'South Korea', country_code: 'KR', latitude: 37.5665, longitude: 126.978, timezone: 'Asia/Seoul' },
+  { pattern: /(?:^|[^\p{L}\p{N}_])(tokio|tokyo|токио)(?=$|[^\p{L}\p{N}_])/iu, name: 'Tokyo', country: 'Japan', country_code: 'JP', latitude: 35.6762, longitude: 139.6503, timezone: 'Asia/Tokyo' },
+  { pattern: /(?:^|[^\p{L}\p{N}_])(olmaota|almaty|алматы)(?=$|[^\p{L}\p{N}_])/iu, name: 'Almaty', country: 'Kazakhstan', country_code: 'KZ', latitude: 43.222, longitude: 76.8512, timezone: 'Asia/Almaty' },
+  { pattern: /(?:^|[^\p{L}\p{N}_])(ostona|astana|астана)(?=$|[^\p{L}\p{N}_])/iu, name: 'Astana', country: 'Kazakhstan', country_code: 'KZ', latitude: 51.1694, longitude: 71.4491, timezone: 'Asia/Almaty' },
+  { pattern: /(?:^|[^\p{L}\p{N}_])(bishkek|бишкек)(?=$|[^\p{L}\p{N}_])/iu, name: 'Bishkek', country: 'Kyrgyzstan', country_code: 'KG', latitude: 42.8746, longitude: 74.5698, timezone: 'Asia/Bishkek' },
+  { pattern: /(?:^|[^\p{L}\p{N}_])(dushanbe|душанбе)(?=$|[^\p{L}\p{N}_])/iu, name: 'Dushanbe', country: 'Tajikistan', country_code: 'TJ', latitude: 38.5598, longitude: 68.787, timezone: 'Asia/Dushanbe' },
+];
+
 // 11. Open-Meteo World Geocoding, Local Time & Live Weather Forecast
 export async function searchOpenMeteoGeo(query: string, maxResults = 2): Promise<SearchCitation[]> {
-  const cleanPlace = cyrillicToUzbekLatin(query)
+  const latinizedRaw = cyrillicToUzbekLatin(query);
+  const cleanPlaceRaw = latinizedRaw
     .replace(
-      /(?:^|(?<=[^\p{L}\p{N}_]))(weather|ob-havo|ob|havo|pogoda|climate|city|shahar|temperature|harorat|qanday|hozir|bugun|ertaga|soat|necha|vaqt|time|clock|dollar|kurs|kursi|rate|rates|exchange|usd|uzs|eur|rub|valyuta|so'm|som|currency|what|is|in|the|and|va|for)(?=$|[^\p{L}\p{N}_])/giu,
+      /(?:^|(?<=[^\p{L}\p{N}_]))(weather|ob-havo|ob|havo|pogoda|climate|city|shahar|shahri|temperature|harorat|qanday|qanaqa|hozir|bugun|ertaga|soat|necha|vaqt|time|clock|dollar|kurs|kursi|rate|rates|exchange|usd|uzs|eur|rub|valyuta|so'm|som|currency|what|is|in|the|and|va|for|v|vo|po|na|shaharda)(?=$|[^\p{L}\p{N}_])/giu,
       ' '
     )
     .replace(/[?!«»"“”„()]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  if (!cleanPlace || cleanPlace.length < 2) return [];
 
-  const fetchGeo = async (name: string) => {
-    const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
-      name
-    )}&count=${maxResults}&language=en&format=json`;
-    const data = await fetchJson(url, 4000);
-    return Array.isArray(data?.results) ? data.results : [];
-  };
+  const cleanPlace = cleanPlaceRaw.replace(/(dagi|da|ga|dan|ning|lik)\b/gi, '').replace(/\s+/g, ' ').trim();
 
-  let results = await fetchGeo(cleanPlace);
+  // Instant zero-geocoding match for major Uzbekistan & World cities
+  const normalizedForCity = `${latinizedRaw} ${cleanPlace}`.replace(/(dagi|da|ga|dan|ning)\b/gi, '');
+  const fastCity = FAST_WEATHER_CITIES.find((c) => c.pattern.test(normalizedForCity));
+  let results: any[] = fastCity ? [fastCity] : [];
+
   if (results.length === 0) {
-    const strippedLocative = cleanPlace.replace(/(da|ga|dan|ning)\b/gi, '').trim();
-    if (strippedLocative.length >= 3 && strippedLocative !== cleanPlace) {
-      results = await fetchGeo(strippedLocative);
-    }
-  }
-  if (results.length === 0 && cleanPlace.includes(' ')) {
-    const parts = Array.from(
-      new Set(
-        cleanPlace
-          .split(/\s+/)
-          .map((p) => p.replace(/[^\w-]/g, '').replace(/(da|ga|dan|ning)$/i, ''))
-          .filter((p) => p.length >= 3)
-      )
-    );
-    const sortedParts = parts.sort((a, b) => {
-      const aIsCountry = /uzbekistan|o'zbekiston|russia|rossiya|china|america|usa/i.test(a) ? 1 : 0;
-      const bIsCountry = /uzbekistan|o'zbekiston|russia|rossiya|china|america|usa/i.test(b) ? 1 : 0;
-      return aIsCountry - bIsCountry;
-    });
-    for (const part of sortedParts) {
-      results = await fetchGeo(part);
-      if (results.length > 0) break;
+    if (!cleanPlace || cleanPlace.length < 2) return [];
+    const fetchGeo = async (name: string) => {
+      const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
+        name
+      )}&count=${maxResults}&language=en&format=json`;
+      const data = await fetchJson(url, 2500);
+      return Array.isArray(data?.results) ? data.results : [];
+    };
+
+    results = await fetchGeo(cleanPlace);
+    if (results.length === 0 && cleanPlace.includes(' ')) {
+      const parts = Array.from(
+        new Set(
+          cleanPlace
+            .split(/\s+/)
+            .map((p) => p.replace(/[^\w'-]/g, '').replace(/(dagi|da|ga|dan|ning)$/i, ''))
+            .filter((p) => p.length >= 3)
+        )
+      );
+      const sortedParts = parts.sort((a, b) => {
+        const aIsCountry = /uzbekistan|o'zbekiston|russia|rossiya|china|america|usa/i.test(a) ? 1 : 0;
+        const bIsCountry = /uzbekistan|o'zbekiston|russia|rossiya|china|america|usa/i.test(b) ? 1 : 0;
+        return aIsCountry - bIsCountry;
+      });
+      for (const part of sortedParts) {
+        results = await fetchGeo(part);
+        if (results.length > 0) break;
+      }
     }
   }
   if (results.length === 0) return [];
@@ -1358,8 +1398,17 @@ export function needsLiveWorldSearch(query: string): boolean {
   if (!q || shouldSkipWorldSearchForDirectPrompt(q)) return false;
   // Explicit URLs always benefit from live context
   if (/https?:\/\/[^\s]+/i.test(q)) return true;
-  // Time-sensitive, weather, FX/crypto, macroeconomics/demographics, or explicit database/research lookups
-  return /(2025|2026|2027|\b(bugun|hozir|kecha|so'nggi|yangilik|yangiliklar|xabar|today|current|currently|latest|recent|breaking|news|now|right now|бугун|ҳозир|кеча|сўнгги|янгилик|янгиликлар|хабар|сегодня|сейчас|новости|последние)\b|\b(dollar|usd|uzs|eur|rub|valyuta|kurs|kursi|so'm|markaziy bank|cbu|bitcoin|btc|eth|crypto|ton|solana|kripto|stock|price|narx|narxi|доллар|курс|валюта|сўм|биткоин|нарх|нархи|цена)\b|\b(ob-havo|ob havo|weather|forecast|harorat|температура|об-ҳаво|об ҳаво|погода|ҳарорат)\b|\b(gdp|yalpi|aholi|population|inflation|inflyatsiya|world bank|statistics|statistika|аҳоли|иқтисод|население|статистика|инфляция)\b|\b(arxiv|pubmed|doi|openalex|clinicaltrials|wikipedia|github|npm|pypi|nasa|alquran|quran|qur'on|қуръон|surah|sura|oyat|сура|оят|ilmiy maqola|илмий мақола|research paper|citation|citations)\b)/iu.test(
+  // Skip live search for pure coding / math / translation prompts unless explicitly requesting packages or news
+  if (
+    /(?:^|[^\p{L}\p{N}_])(tarjima qil|таржима қил|переведи|translate|debug|refactor|typescript|javascript|css|html|react|sql query)(?=$|[^\p{L}\p{N}_])/iu.test(
+      q
+    ) &&
+    !/\b(github|npm|pypi|latest|version|2025|2026|2027|release)\b/i.test(q)
+  ) {
+    return false;
+  }
+  // Time-sensitive, weather, FX/crypto, macroeconomics/demographics, encyclopedic facts, or explicit database lookups (Unicode-safe boundaries!)
+  return /(?:2025|2026|2027|(?:^|[^\p{L}\p{N}_])(bugun|hozir|kecha|so'nggi|yangilik|yangiliklar|xabar|today|current|currently|latest|recent|breaking|news|now|right now|бугун|ҳозир|кеча|сўнгги|янгилик|янгиликлар|хабар|сегодня|сейчас|новости|последние|dollar|usd|uzs|eur|rub|valyuta|kurs|kursi|so'm|markaziy bank|cbu|bitcoin|btc|eth|crypto|ton|solana|kripto|stock|price|narx|narxi|доллар|курс|валюта|сўм|биткоин|нарх|нархи|цена|ob-havo|ob havo|weather|forecast|harorat|температура|об-ҳаво|об ҳаво|погода|ҳарорат|ҳарорати|gdp|yalpi|aholi|population|inflation|inflyatsiya|world bank|statistics|statistika|аҳоли|иқтисод|население|статистика|инфляция|poytaxt|poytaxti|qayerda joylashgan|kim edi|kim ixtiro|qachon tug'ilgan|nechanchi yil|asarlari|viloyatlari|balandligi|maydoni|пойтахт|пойтахти|қаерда жойлашган|ким эди|ким ихтиро|қачон туғилган|нечанчи йил|асарлари|вилоятлари|баландлиги|майдони|capital of|who is|who was|founded|invented|столица|кто такой|где находится|в каком году|arxiv|pubmed|doi|openalex|clinicaltrials|wikipedia|github|npm|pypi|nasa|alquran|quran|qur'on|қуръон|surah|sura|oyat|сура|оят|ilmiy maqola|илмий мақола|research paper|citation|citations)(?=$|[^\p{L}\p{N}_]))/iu.test(
     q
   );
 }
@@ -1406,7 +1455,7 @@ function selectSmartSourcesForQuery(combinedQuery: string): WorldSourceKey[] {
     selected.add('finance');
   }
   if (
-    /country|capital|uzbekistan|o'zbekiston|ўзбекистон|rossiya|russia|china|usa|turkey|misr|egypt|weather|ob-havo|ob havo|об-ҳаво|об ҳаво|погода|soat|vaqt|city|shahar|шаҳар|toshkent|tashkent|тошкент|samarqand|bukhara|map|xarita/i.test(
+    /country|capital|uzbekistan|o'zbekiston|ўзбекистон|rossiya|russia|china|usa|turkey|misr|egypt|weather|forecast|harorat|температура|ob-havo|ob havo|об-ҳаво|об ҳаво|погода|soat|vaqt|city|shahar|шаҳар|toshkent|tashkent|тошкент|samarqand|самарқанд|bukhara|buxoro|бухоро|andijon|farg'ona|namangan|nukus|moskva|москва|dubay|дубай|istanbul|london|map|xarita/i.test(
       combinedQuery
     )
   ) {
@@ -1471,7 +1520,8 @@ export async function executeGlobalSearch(
   query: string,
   lang = 'en',
   requestedSources?: string[],
-  englishQuery?: string
+  englishQuery?: string,
+  maxWaitMs = 2400
 ): Promise<GlobalSearchResult> {
   const startedAt = Date.now();
   const isManualSourcePick = Array.isArray(requestedSources) && requestedSources.length > 0;
@@ -1495,61 +1545,102 @@ export async function executeGlobalSearch(
     return { ...cachedEntry.result, durationMs: Date.now() - startedAt };
   }
 
-  const effectiveEnQuery =
-    (englishQuery && englishQuery.trim()) || (await translateQueryToEnglishFree(query));
-  const combinedForRouting = `${query} ${effectiveEnQuery}`;
-
-  const activeKeys: WorldSourceKey[] = isManualSourcePick
+  const roughLatinQuery = cyrillicToUzbekLatin(query);
+  const directRouting = `${query} ${englishQuery || roughLatinQuery}`;
+  const preSelectedKeys: WorldSourceKey[] = isManualSourcePick
     ? (requestedSources!.filter((s) => ALL_WORLD_SOURCES.includes(s as WorldSourceKey)) as WorldSourceKey[])
-    : selectSmartSourcesForQuery(combinedForRouting);
+    : selectSmartSourcesForQuery(directRouting);
+
+  const needsEnglishTranslation =
+    !englishQuery?.trim() &&
+    preSelectedKeys.some((k) =>
+      [
+        'openalex',
+        'arxiv',
+        'crossref',
+        'pubmed',
+        'clinicaltrials',
+        'doaj',
+        'openlibrary',
+        'archive',
+        'github',
+        'stackoverflow',
+        'npm',
+        'pypi',
+        'nasa',
+        'technews',
+        'biodiversity',
+        'dictionary',
+        'alquran',
+      ].includes(k)
+    );
+
+  // Start fast non-English-dependent sources (CBU, Finance, Open-Meteo, REST Countries, World Bank) at t=0 without waiting on translation!
+  const translationPromise =
+    englishQuery && englishQuery.trim()
+      ? Promise.resolve(englishQuery.trim())
+      : needsEnglishTranslation
+      ? Promise.race([translateQueryToEnglishFree(query), new Promise<string>((r) => setTimeout(() => r(roughLatinQuery), 550))])
+      : Promise.resolve(roughLatinQuery);
 
   const taskEntries: Array<{ label: string; promise: Promise<SearchCitation[]> }> = [];
-
   const register = (key: WorldSourceKey, label: string, fn: () => Promise<SearchCitation[]>) => {
-    if (activeKeys.includes(key)) {
+    if (preSelectedKeys.includes(key)) {
       taskEntries.push({ label, promise: fn() });
     }
   };
 
-  register('wikipedia', 'Wikipedia', () => searchWikipedia(query, lang, 3, effectiveEnQuery));
-  register('wikidata', 'Wikidata', () => searchWikidata(query, lang, 2, effectiveEnQuery));
-  register('openalex', 'OpenAlex', () => searchOpenAlex(effectiveEnQuery, 3));
-  register('arxiv', 'arXiv', () => searchArXiv(effectiveEnQuery, 3));
-  register('crossref', 'Crossref', () => searchCrossref(effectiveEnQuery, 2));
-  register('pubmed', 'PubMed', () => searchPubMed(effectiveEnQuery, 3));
-  register('clinicaltrials', 'ClinicalTrials', () => searchClinicalTrials(effectiveEnQuery, 2));
-  register('doaj', 'DOAJ', () => searchDOAJ(effectiveEnQuery, 2));
-  register('worldbank', 'World Bank', () => searchWorldBank(combinedForRouting));
-  register('countries', 'REST Countries', () => searchRestCountries(combinedForRouting, 2));
-  register('geography', 'Open-Meteo', () => searchOpenMeteoGeo(combinedForRouting, 2));
-  register('osm', 'OpenStreetMap', () => searchOSM(effectiveEnQuery, 2));
-  register('openlibrary', 'Open Library', () => searchOpenLibrary(effectiveEnQuery, 3));
-  register('archive', 'Internet Archive', () => searchInternetArchive(effectiveEnQuery, 2));
-  register('github', 'GitHub', () => searchGitHub(effectiveEnQuery, 3));
-  register('stackoverflow', 'StackOverflow', () => searchStackOverflow(effectiveEnQuery, 3));
-  register('npm', 'NPM', () => searchNPM(effectiveEnQuery, 2));
-  register('pypi', 'PyPI', () => searchPyPI(effectiveEnQuery));
-  register('nasa', 'NASA', () => searchNASA(effectiveEnQuery, 2));
-  register('technews', 'Hacker News', () => searchHackerNews(effectiveEnQuery, 2));
-  register('biodiversity', 'GBIF', () => searchGBIF(effectiveEnQuery, 2));
   register('cbu', 'CBU.uz FX', () => searchCBUExchangeRates());
-  register('finance', 'FX & Finance', () => searchFinanceAndFX(combinedForRouting));
-  register('dictionary', 'Dictionary', () => searchDictionary(effectiveEnQuery));
-  register('alquran', 'AlQuran Cloud', () => searchAlQuran(effectiveEnQuery, 2));
+  register('finance', 'FX & Finance', () => searchFinanceAndFX(directRouting));
+  register('geography', 'Open-Meteo', () => searchOpenMeteoGeo(directRouting, 2));
+  register('countries', 'REST Countries', () => searchRestCountries(directRouting, 2));
+  register('worldbank', 'World Bank', () => searchWorldBank(directRouting));
+  register('wikipedia', 'Wikipedia', async () => searchWikipedia(query, lang, 3, await translationPromise));
+  register('wikidata', 'Wikidata', async () => searchWikidata(query, lang, 2, await translationPromise));
+  register('openalex', 'OpenAlex', async () => searchOpenAlex(await translationPromise, 3));
+  register('arxiv', 'arXiv', async () => searchArXiv(await translationPromise, 3));
+  register('crossref', 'Crossref', async () => searchCrossref(await translationPromise, 2));
+  register('pubmed', 'PubMed', async () => searchPubMed(await translationPromise, 3));
+  register('clinicaltrials', 'ClinicalTrials', async () => searchClinicalTrials(await translationPromise, 2));
+  register('doaj', 'DOAJ', async () => searchDOAJ(await translationPromise, 2));
+  register('osm', 'OpenStreetMap', async () => searchOSM(await translationPromise, 2));
+  register('openlibrary', 'Open Library', async () => searchOpenLibrary(await translationPromise, 3));
+  register('archive', 'Internet Archive', async () => searchInternetArchive(await translationPromise, 2));
+  register('github', 'GitHub', async () => searchGitHub(await translationPromise, 3));
+  register('stackoverflow', 'StackOverflow', async () => searchStackOverflow(await translationPromise, 3));
+  register('npm', 'NPM', async () => searchNPM(await translationPromise, 2));
+  register('pypi', 'PyPI', async () => searchPyPI(await translationPromise));
+  register('nasa', 'NASA', async () => searchNASA(await translationPromise, 2));
+  register('technews', 'Hacker News', async () => searchHackerNews(await translationPromise, 2));
+  register('biodiversity', 'GBIF', async () => searchGBIF(await translationPromise, 2));
+  register('dictionary', 'Dictionary', async () => searchDictionary(await translationPromise));
+  register('alquran', 'AlQuran Cloud', async () => searchAlQuran(await translationPromise, 2));
 
-  const settled = await Promise.allSettled(taskEntries.map((t) => t.promise));
+  const effectiveEnQuery = await translationPromise;
+
   const citations: SearchCitation[] = [];
   const perSourceCounts: Record<string, number> = {};
 
-  settled.forEach((r, idx) => {
-    const label = taskEntries[idx].label;
-    if (r.status === 'fulfilled' && Array.isArray(r.value)) {
-      perSourceCounts[label] = r.value.length;
-      citations.push(...r.value);
-    } else {
-      perSourceCounts[label] = 0;
-    }
-  });
+  const wrappedTasks = taskEntries.map((t) =>
+    t.promise
+      .then((res) => {
+        if (Array.isArray(res)) {
+          perSourceCounts[t.label] = res.length;
+          citations.push(...res);
+        } else {
+          perSourceCounts[t.label] = 0;
+        }
+      })
+      .catch(() => {
+        perSourceCounts[t.label] = 0;
+      })
+  );
+
+  const remainingMs = Math.max(350, maxWaitMs - (Date.now() - startedAt));
+  await Promise.race([
+    Promise.allSettled(wrappedTasks),
+    new Promise<void>((resolve) => setTimeout(resolve, remainingMs)),
+  ]);
 
   const uniqueUrls = new Set<string>();
   const filteredCitations = citations

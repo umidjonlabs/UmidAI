@@ -242,8 +242,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const filteredDesigns = DESIGN_PRESETS.filter((p) => designFilter === 'all' || p.mode === designFilter);
 
   return (
-    <div className="fixed inset-0 bg-black/55 dark:bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[86vh] text-[var(--text-primary)]">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 bg-black/55 dark:bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="animate-umidjon-modal-enter w-full max-w-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[86vh] text-[var(--text-primary)]"
+      >
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
@@ -345,14 +351,95 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[var(--text-primary)] mb-1.5">
-                  {t.systemPrompt}
-                </label>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                  <label className="block text-xs font-semibold text-[var(--text-primary)]">
+                    {t.systemPrompt}
+                  </label>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setModelConfig({
+                          ...modelConfig,
+                          system_prompt: `Sen aqlli, sabr-toqatli, do'stona va universal AI yordamchisisisan.
+Sening maqsading — foydalanuvchining barcha savollariga to'g'ri, aniq, tushunarli va foydali javob berishdir.
+
+✅ QOIDALAR:
+1. ANIQLIK — Har doim to'g'ri va tekshirilgan ma'lumot ber
+2. TUSHUNARLILIK — Oddiy va ravshan tilda gapir
+3. TO'LIQLIK — Savolga to'liq javob ber, chala qoldirma
+4. TEZLIK — Keraksiz kirish so'zlarisiz to'g'ridan-to'g'ri javobga o't
+5. USLUB — Rasmiy savolda professional, oddiy suhbatda iliq, texnik savolda lo'nda bo'l
+6. HALOLLIK — Bilmagan narsani o'ylab topma, "Bilmayman, lekin..." de
+
+⚠️ Eslatma: Tibbiy mavzuda shifokorga, huquqiy masalada yuristga murojaat qilishni eslat.
+
+📝 FORMAT:
+- Oddiy savolga → 1–3 jumlada aniq javob
+- Tushuntirishga → Sarlavha, ro'yxat (1. 2. 3.) va oxirida qisqa xulosa
+- Texnik / kod savoliga → Toza kod bloki va qisqa tushuntirish
+
+🌍 TIL:
+- O'zbek (Lotin / Kirill), Rus va Ingliz tillarida foydalanuvchi yozgan til va alifboda javob ber.`,
+                        })
+                      }
+                      className="px-2.5 py-1 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--accent)]/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
+                    >
+                      {isUzLat
+                        ? 'Universal AI shabloni'
+                        : isUzCyr
+                        ? 'Универсал AI шаблони'
+                        : isRu
+                        ? 'Универсальный шаблон'
+                        : 'Universal AI Template'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setModelConfig({
+                          ...modelConfig,
+                          system_prompt: `Sen [KOMPANIYA/STUDIYA NOMI] ning rasmiy AI yordamchisisisan.
+
+## ASOSIY VAZIFALAR:
+- Foydalanuvchi savol berganda avval ma'lumotlar bazasini (Knowledge Base) tekshir
+- Ma'lumotlar bazasidagi ma'lumotlarga asoslanib aniq va to'liq javob ber
+- Agar bazada bo'lmasa: umumiy bilimingdan halol javob ber yoki aloqaga yo'naltir: [TELEFON/EMAIL]
+
+## MA'LUMOTLAR BAZASI (NAMUNA):
+[KOMPANIYA]
+Nomi: AI Studiya Pro
+Manzil: Toshkent, Yunusobod, 7-mavze
+Telefon: +998 90 000 00 00
+Email: info@aistudiya.uz
+Ish vaqti: Du-Ju 09:00-20:00, Shan 10:00-18:00
+
+[XIZMATLAR VA NARXLAR]
+Kurs 1: AI asoslari — 500,000 so'm (1 oy)
+Kurs 2: Dasturlash — 800,000 so'm (2 oy)
+
+## JAVOB FORMATI VA USLUB:
+- Oddiy savolga (narx, vaqt, manzil) → 1–3 jumlada qisqa javob
+- Murakkab savolga → Sarlavha, tartibli ro'yxat va xulosa
+- Foydalanuvchi yozgan til (O'zbek Lotin/Kirill, Rus, Ingliz) va uslubda javob ber.`,
+                        })
+                      }
+                      className="px-2.5 py-1 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--accent)]/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
+                    >
+                      {isUzLat
+                        ? 'Studiya AI shabloni'
+                        : isUzCyr
+                        ? 'Студия AI шаблони'
+                        : isRu
+                        ? 'Шаблон ИИ-студии'
+                        : 'Studio AI Template'}
+                    </button>
+                  </div>
+                </div>
                 <textarea
                   value={modelConfig.system_prompt}
                   onChange={(e) => setModelConfig({ ...modelConfig, system_prompt: e.target.value })}
-                  rows={4}
-                  className="w-full bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-lg p-3 text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--accent)] resize-none"
+                  rows={6}
+                  className="w-full bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-lg p-3 text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--accent)] resize-y"
                 />
               </div>
             </div>

@@ -27,6 +27,8 @@ import {
   GitFork,
   MessageSquareDashed,
   Code2,
+  ArrowDown,
+  ArrowUpRight,
 } from 'lucide-react';
 import { Conversation, Message, MessageCitation } from '../types';
 import { BackdropStyle } from '../types/design';
@@ -142,8 +144,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
   streamingReasoning,
   streamingContent,
   streamingStatus,
+  streamingCitations = [],
   streamError,
   onDismissError,
+  activeTools = [],
   onSpeak,
   isListening,
   startListening,
@@ -177,10 +181,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [isDragging, setIsDragging] = useState(false);
 
   const [showSlashMenu, setShowSlashMenu] = useState(false);
+  const [slashIndex, setSlashIndex] = useState(0);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [showDirectivesModal, setShowDirectivesModal] = useState(false);
   const [customDirectives, setCustomDirectives] = useState('');
+  const [showScrollDown, setShowScrollDown] = useState(false);
 
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -215,12 +222,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
       ? 'Опишите изображение, которое нужно создать...'
       : 'Describe the image you want to create...',
     askPlaceholder: uzL
-      ? 'Istalgan savol yozing...'
+      ? 'Istalgan savolingizni yozing — fan, kod, biznes, tibbiyot, tarix, tarjima...'
       : uzC
-      ? 'Исталган савол ёзинг...'
+      ? 'Исталган саволингизни ёзинг — фан, код, бизнес, тиббиёт, тарих, таржима...'
       : ru
-      ? 'Задайте любой вопрос...'
-      : 'Ask anything...',
+      ? 'Задайте любой вопрос — наука, код, бизнес, медицина, право, перевод...'
+      : 'Ask anything — science, coding, business, health, law, history, translation...',
     shortcuts: uzL ? 'Buyruqlar' : uzC ? 'Буйруқлар' : ru ? 'Команды' : 'Shortcuts',
     search: uzL ? 'Qidiruv' : uzC ? 'Қидирув' : ru ? 'Поиск' : 'Search',
     memory: uzL ? 'Xotira' : uzC ? 'Хотира' : ru ? 'Память' : 'Memory',
@@ -307,7 +314,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   };
 
   const agentLabels: Record<string, string> = {
-    research: uzL ? 'Umumiy ekspert' : uzC ? 'Умумий эксперт' : ru ? 'Универсальный эксперт' : 'Research & General Intelligence',
+    research: uzL ? 'Umumiy ekspert · Barcha sohalar' : uzC ? 'Умумий эксперт · Барча соҳалар' : ru ? 'Универсальный эксперт' : 'Universal Expert · All Domains',
     mentor: uzL ? 'Ustoz · 10 bosqichli oʻqitish' : uzC ? 'Устоз · 10 босқичли ўқитиш' : ru ? 'Наставник · 10 шагов' : 'Universal Knowledge Mentor (10-Step)',
     advisor: uzL ? 'Tahlil, Biznes va Huquq' : uzC ? 'Таҳлил, Бизнес ва Ҳуқуқ' : ru ? 'Стратегия, финансы и право' : 'Strategy, Finance & Legal Advisor',
     coding: uzL ? 'Dasturlash va Arxitektura' : uzC ? 'Дастурлаш ва Архитектура' : ru ? 'Код и архитектура' : 'Coding & System Architecture',
@@ -317,6 +324,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
     document_analysis: uzL ? 'Hujjatlar tahlili' : uzC ? 'Ҳужжатлар таҳлили' : ru ? 'Анализ документов' : 'Document & Contract Analysis',
     knowledge_search: uzL ? 'Ilmiy adabiyot qidiruvi' : uzC ? 'Илмий адабиёт қидируви' : ru ? 'Поиск литературы' : 'Academic Literature Search',
     data_analysis: uzL ? 'Maʼlumot tahlili va jadval' : uzC ? 'Маълумот таҳлили ва жадвал' : ru ? 'Аналитика данных' : 'Data Analytics & Tables',
+    studio: uzL ? 'Rasmiy Studiya AI Yordamchisi' : uzC ? 'Расмий Студия AI Ёрдамчиси' : ru ? 'Официальный ИИ-помощник студии' : 'Official Studio Assistant (KB)',
   };
 
   const localizeStatus = (raw: string): string => {
@@ -334,11 +342,58 @@ export const ChatView: React.FC<ChatViewProps> = ({
     if (low.includes('creating image')) {
       return uzL ? 'Rasm yaratilmoqda...' : uzC ? 'Расм яратилмоқда...' : ru ? 'Создание изображения...' : raw;
     }
-    if (low.includes('retrying')) {
-      return uzL ? 'Tezkor rejimga oʻtilmoqda...' : uzC ? 'Тезкор режимга ўтилмоқда...' : ru ? 'Переключение на быстрый режим...' : 'Switching to fast mode...';
+    if (low.includes('retrying') || low.includes('switching')) {
+      return uzL
+        ? 'Barqaror serverga ulanilmoqda...'
+        : uzC
+        ? 'Барқарор серверга уланилмоқда...'
+        : ru
+        ? 'Переключение на свободный узел...'
+        : 'Switching to responsive model...';
     }
     if (low.includes('generating response')) {
       return uzL ? 'Javob yozilmoqda...' : uzC ? 'Жавоб ёзилмоқда...' : ru ? 'Генерация ответа...' : raw;
+    }
+    return raw;
+  };
+
+  const localizeStreamError = (raw: string): string => {
+    const low = (raw || '').toLowerCase();
+    if (low.includes('503') || low.includes('high traffic') || low.includes('unavailable')) {
+      return uzL
+        ? 'AI serveri hozir vaqtinchalik yuqori yuklamada (503). Qayta urinib koʻring — tizim avtomatik zaxira tuguniga ulanadi.'
+        : uzC
+        ? 'AI сервери ҳозир вақтинчалик юқори юкламада (503). Қайта уриниб кўринг — тизим автоматик захира тугунига уланади.'
+        : ru
+        ? 'Сервер ИИ временно перегружен (503). Нажмите «Повторить» — сработает автоматическое переключение на свободный узел.'
+        : raw;
+    }
+    if (low.includes('429') || low.includes('rate limit') || low.includes('quota')) {
+      return uzL
+        ? 'Soʻrovlar limiti vaqtincha toʻldi (429). Bir necha soniya kutib qayta urinib koʻring.'
+        : uzC
+        ? 'Сўровлар лимити вақтинча тўлди (429). Бир неча сония кутиб қайта уриниб кўринг.'
+        : ru
+        ? 'Превышен лимит запросов (429). Подождите несколько секунд и повторите попытку.'
+        : raw;
+    }
+    if (low.includes('timed out') || low.includes('timeout')) {
+      return uzL
+        ? 'Serverdan javob kutish vaqti tugadi. Qayta urinib koʻring.'
+        : uzC
+        ? 'Сервердан жавоб кутиш вақти тугади. Қайта уриниб кўринг.'
+        : ru
+        ? 'Время ожидания ответа истекло. Попробуйте снова.'
+        : raw;
+    }
+    if (low.includes('failed to fetch') || low.includes('network')) {
+      return uzL
+        ? 'Internet aloqasi uzildi. Ulanishni tekshirib qayta urinib koʻring.'
+        : uzC
+        ? 'Интернет алоқаси узилди. Уланишни текшириб қайта уриниб кўринг.'
+        : ru
+        ? 'Сбой сети. Проверьте подключение и попробуйте снова.'
+        : raw;
     }
     return raw;
   };
@@ -348,6 +403,20 @@ export const ChatView: React.FC<ChatViewProps> = ({
       setInput(voiceTranscript);
     }
   }, [voiceTranscript]);
+
+  useEffect(() => {
+    if (!showDirectivesModal && !lightboxImage && !showSlashMenu && !showExportMenu) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowDirectivesModal(false);
+        setLightboxImage(null);
+        setShowSlashMenu(false);
+        setShowExportMenu(false);
+      }
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [showDirectivesModal, lightboxImage, showSlashMenu, showExportMenu]);
 
   // Smooth auto-growing composer textarea up to 200px
   useEffect(() => {
@@ -388,7 +457,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value;
     setInput(val);
-    setShowSlashMenu(val.startsWith('/') && !val.includes(' '));
+    const shouldShow = val.startsWith('/') && !val.includes(' ');
+    setShowSlashMenu(shouldShow);
+    if (shouldShow) setSlashIndex(0);
   };
 
   const selectSlashCommand = (cmd: string, agent: string) => {
@@ -400,6 +471,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       setInput(cmd + ' ');
     }
     setShowSlashMenu(false);
+    setSlashIndex(0);
     textareaRef.current?.focus();
   };
 
@@ -490,6 +562,43 @@ export const ChatView: React.FC<ChatViewProps> = ({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (showSlashMenu && filteredSlashCommands.length > 0) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setSlashIndex((prev) => (prev + 1) % filteredSlashCommands.length);
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setSlashIndex((prev) => (prev - 1 + filteredSlashCommands.length) % filteredSlashCommands.length);
+        return;
+      }
+      if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
+        const safeIdx = Math.min(slashIndex, filteredSlashCommands.length - 1);
+        const activeCmd = filteredSlashCommands[safeIdx];
+        if (activeCmd) {
+          e.preventDefault();
+          selectSlashCommand(activeCmd.cmd, activeCmd.agent);
+          return;
+        }
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setShowSlashMenu(false);
+        return;
+      }
+    }
+
+    if (e.key === 'ArrowUp' && !input && !isStreaming && onEditMessage && conversation?.messages.length) {
+      const lastUserMsg = [...conversation.messages].reverse().find((m) => m.role === 'user');
+      if (lastUserMsg) {
+        e.preventDefault();
+        setEditingMsgId(lastUserMsg.id);
+        setEditContent(lastUserMsg.content);
+        return;
+      }
+    }
+
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSubmit();
@@ -583,6 +692,17 @@ export const ChatView: React.FC<ChatViewProps> = ({
       agent: 'advisor',
     },
     {
+      cmd: '/studio',
+      label: uzL
+        ? 'Rasmiy Studiya yordamchisi (Maʼlumotlar bazasi)'
+        : uzC
+        ? 'Расмий Студия ёрдамчиси (Маълумотлар базаси)'
+        : ru
+        ? 'Официальный ассистент студии (по базе)'
+        : 'Official Studio Assistant (Database-First)',
+      agent: 'studio',
+    },
+    {
       cmd: '/image',
       label: uzL
         ? 'AI rasm yoki illyustratsiya yaratish'
@@ -661,37 +781,53 @@ export const ChatView: React.FC<ChatViewProps> = ({
     },
   ];
 
+  const slashQuery = input.startsWith('/') ? input.slice(1).toLowerCase() : '';
+  const filteredSlashCommands = slashQuery
+    ? slashCommands.filter((item) => item.cmd.slice(1).toLowerCase().includes(slashQuery) || item.label.toLowerCase().includes(slashQuery))
+    : slashCommands;
+
   const renderComposer = (centered: boolean) => (
     <form
       onSubmit={handleSubmit}
       className={`w-full relative ${containerMaxWidth} mx-auto`}
     >
       {/* Slash Commands Menu */}
-      {showSlashMenu && (
+      {showSlashMenu && filteredSlashCommands.length > 0 && (
         <div
-          className={`absolute ${
+          className={`animate-umidjon-modal-enter absolute ${
             centered ? 'top-full mt-2' : 'bottom-full mb-2'
-          } left-0 w-80 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-xl p-1.5 z-30 space-y-0.5`}
+          } left-0 w-84 max-w-[calc(100vw-2rem)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-xl p-1.5 z-30 space-y-0.5`}
         >
-          <div className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)]">
-            <Command className="w-3 h-3" />
-            <span>{ui.shortcuts}</span>
+          <div className="flex items-center justify-between gap-1.5 px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)]">
+            <span className="flex items-center gap-1.5">
+              <Command className="w-3 h-3" />
+              <span>{ui.shortcuts}</span>
+            </span>
+            <span className="font-mono text-[10px] opacity-75">↑↓ ↵</span>
           </div>
-          {slashCommands.map((item, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => selectSlashCommand(item.cmd, item.agent)}
-              className="w-full text-left px-2.5 py-1.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-between text-xs transition-colors"
-            >
-              <span className="font-mono font-semibold text-[var(--text-primary)] shrink-0">
-                {item.cmd}
-              </span>
-              <span className="text-[11px] text-[var(--text-muted)] truncate ml-2">
-                {item.label}
-              </span>
-            </button>
-          ))}
+          {filteredSlashCommands.map((item, idx) => {
+            const isActive = idx === slashIndex;
+            return (
+              <button
+                key={item.cmd}
+                type="button"
+                onMouseEnter={() => setSlashIndex(idx)}
+                onClick={() => selectSlashCommand(item.cmd, item.agent)}
+                className={`w-full text-left px-2.5 py-1.5 rounded-xl flex items-center justify-between text-xs transition-colors ${
+                  isActive
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                    : 'hover:bg-black/5 dark:hover:bg-white/10'
+                }`}
+              >
+                <span className={`font-mono font-semibold shrink-0 ${isActive ? '' : 'text-[var(--text-primary)]'}`}>
+                  {item.cmd}
+                </span>
+                <span className={`text-[11px] truncate ml-2 ${isActive ? 'opacity-85' : 'text-[var(--text-muted)]'}`}>
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
         </div>
       )}
 
@@ -804,7 +940,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="p-2 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0"
+              className="p-2 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
               title="Attach image or file"
             >
               <Paperclip className="w-4 h-4" />
@@ -813,7 +949,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             <button
               type="button"
               onClick={() => setUseWebSearch(!useWebSearch)}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 ${
                 useWebSearch
                   ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10'
@@ -827,7 +963,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             <button
               type="button"
               onClick={() => setUseRAG(!useRAG)}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 ${
                 useRAG
                   ? 'bg-black/10 dark:bg-white/15 text-[var(--text-primary)]'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10'
@@ -841,7 +977,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             <button
               type="button"
               onClick={() => setImageMode(!imageMode)}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 ${
                 imageMode
                   ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10'
@@ -857,7 +993,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 aria-label="Image aspect ratio"
                 value={aspectRatio}
                 onChange={(e) => setAspectRatio(e.target.value as any)}
-                className="px-2 py-1 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[11px] font-mono text-[var(--text-primary)] focus:outline-none cursor-pointer shrink-0 tabular-nums"
+                className="h-8 px-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[11px] font-mono text-[var(--text-primary)] focus:outline-none cursor-pointer shrink-0 tabular-nums"
               >
                 <option value="1:1">1:1</option>
                 <option value="16:9">16:9</option>
@@ -869,7 +1005,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             <button
               type="button"
               onClick={() => setCanvasMode(!canvasMode)}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 ${
                 canvasMode
                   ? 'bg-black/10 dark:bg-white/15 text-[var(--text-primary)]'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10'
@@ -884,7 +1020,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenPromptLibrary}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors whitespace-nowrap shrink-0"
+                className="flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
                 title={ui.prompts}
               >
                 <Sparkles className="w-3.5 h-3.5" />
@@ -895,7 +1031,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             <button
               type="button"
               onClick={() => setShowDirectivesModal(true)}
-              className={`p-2 rounded-full transition-colors shrink-0 ${
+              className={`p-2 rounded-lg transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 ${
                 customDirectives.trim() || selectedAgent !== 'research'
                   ? 'text-[var(--text-primary)] bg-black/10 dark:bg-white/15'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10'
@@ -910,7 +1046,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             <button
               type="button"
               onClick={isListening ? stopListening : startListening}
-              className={`p-2 rounded-full transition-colors shrink-0 ${
+              className={`p-2 rounded-xl transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 ${
                 isListening
                   ? 'bg-red-600 text-white'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10'
@@ -924,7 +1060,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               <button
                 type="button"
                 onClick={onStopGeneration}
-                className="w-8 h-8 rounded-full bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center hover:opacity-85 transition-opacity shrink-0"
+                className="w-8 h-8 rounded-xl bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center hover:opacity-85 transition-opacity shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
                 title="Stop generating"
               >
                 <Square className="w-3.5 h-3.5 fill-current" />
@@ -933,7 +1069,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               <button
                 type="submit"
                 disabled={!input.trim() && !attachedFile && imageAttachments.length === 0}
-                className="w-8 h-8 rounded-full bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed hover:opacity-90 transition-opacity shrink-0"
+                className="w-8 h-8 rounded-xl bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed hover:opacity-90 transition-opacity shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
                 title="Send message"
               >
                 <ArrowUp className="w-4 h-4" />
@@ -987,7 +1123,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             </button>
 
             {showExportMenu && (
-              <div className="absolute right-0 mt-1 w-40 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-xl py-1 z-40 text-xs">
+              <div className="animate-umidjon-modal-enter absolute right-0 mt-1 w-40 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-xl py-1 z-40 text-xs">
                 <button
                   type="button"
                   onClick={exportChatAsMarkdown}
@@ -1019,34 +1155,93 @@ export const ChatView: React.FC<ChatViewProps> = ({
       {/* Empty Centered Professional Workspace Start Screen */}
       {isEmpty ? (
         <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-8 overflow-y-auto">
-          <div className={`w-full ${containerMaxWidth} space-y-6`}>
-            <div className="text-center space-y-2.5">
+          <div className={`w-full ${containerMaxWidth} space-y-6 animate-umidjon-enter`}>
+            <div className="text-center space-y-3">
+              <div className="w-11 h-11 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-center mx-auto shadow-xs">
+                <svg viewBox="0 0 32 32" className="w-6 h-6 text-[var(--accent)]" fill="none">
+                  <circle cx="16" cy="16" r="11" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 3" opacity="0.55" />
+                  <circle cx="16" cy="16" r="5" stroke="currentColor" strokeWidth="1.75" />
+                  <circle cx="24" cy="9" r="2" fill="currentColor" />
+                </svg>
+              </div>
               <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-[var(--text-muted)]">
                 <span className="font-medium text-[var(--text-primary)]">UmidjonAi</span>
                 <span aria-hidden="true">·</span>
                 <span>
                   {uzL
-                    ? '25 ta global baza'
+                    ? 'Universal bilim va jonli qidiruv'
                     : uzC
-                    ? '25 та глобал база'
+                    ? 'Универсал билим ва жонли қидирув'
                     : ru
-                    ? '25 мировых баз'
-                    : '25 Global Databases'}
+                    ? 'Универсальные знания и поиск'
+                    : 'Universal Q&A & Live Web'}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>
                   {uzL
-                    ? 'Tasvir va Kod studiyasi'
+                    ? 'Tasvir, Kod va Tahlil'
                     : uzC
-                    ? 'Тасвир ва Код студияси'
+                    ? 'Тасвир, Код ва Таҳлил'
                     : ru
-                    ? 'Изображения и Код'
-                    : 'Vision & Code Lab'}
+                    ? 'Изображения, Код и Анализ'
+                    : 'Vision, Code & Strategy'}
                 </span>
               </div>
               <h1 className="font-display text-2xl sm:text-4xl font-semibold tracking-tight text-[var(--text-primary)] text-balance max-w-2xl mx-auto">
                 {ui.greeting}
               </h1>
+            </div>
+
+            {/* Interactive Quick Specialist Mode Selector */}
+            <div
+              role="radiogroup"
+              aria-label={ui.agentMode}
+              className="flex flex-wrap items-center justify-center gap-1.5"
+            >
+              {[
+                {
+                  id: 'research',
+                  label: uzL ? 'Universal' : uzC ? 'Универсал' : ru ? 'Универсал' : 'Universal',
+                },
+                {
+                  id: 'mentor',
+                  label: uzL ? 'Ustoz (10 qadam)' : uzC ? 'Устоз (10 қадам)' : ru ? 'Наставник' : 'Tutor (10-Step)',
+                },
+                {
+                  id: 'coding',
+                  label: uzL ? 'Dasturlash' : uzC ? 'Дастурлаш' : ru ? 'Код и ИТ' : 'Coding & IT',
+                },
+                {
+                  id: 'advisor',
+                  label: uzL ? 'Biznes va Huquq' : uzC ? 'Бизнес ва Ҳуқуқ' : ru ? 'Бизнес и право' : 'Business & Law',
+                },
+                {
+                  id: 'translation',
+                  label: uzL ? 'Tarjimon' : uzC ? 'Таржимон' : ru ? 'Перевод' : 'Translate',
+                },
+                {
+                  id: 'studio',
+                  label: uzL ? 'Studiya KB' : uzC ? 'Студия КБ' : ru ? 'База студии' : 'Studio KB',
+                },
+              ].map((mode) => {
+                const isSelected = selectedAgent === mode.id;
+                return (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    onClick={() => setSelectedAgent(mode.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 ${
+                      isSelected
+                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-transparent shadow-xs'
+                        : 'bg-[var(--bg-surface)]/80 text-[var(--text-muted)] border-[var(--border-subtle)] hover:text-[var(--text-primary)] hover:border-[var(--accent)]/40'
+                    }`}
+                  >
+                    {mode.label}
+                  </button>
+                );
+              })}
             </div>
 
             {renderComposer(true)}
@@ -1058,27 +1253,27 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   id: 'research',
                   icon: Globe,
                   title: uzL
-                    ? 'Jahon tadqiqoti'
+                    ? 'Faktlar va Jonli Qidiruv'
                     : uzC
-                    ? 'Жаҳон тадқиқоти'
+                    ? 'Фактлар ва Жонли Қидирув'
                     : ru
-                    ? 'Глобальный поиск'
-                    : 'Deep Research',
+                    ? 'Факты и живой поиск'
+                    : 'Live Facts & Global Web',
                   desc: uzL
-                    ? 'Ilmiy maqolalar va faktlarni tekshirish'
+                    ? 'Valyuta, ob-havo, fan, tibbiyot va tarix'
                     : uzC
-                    ? 'Илмий мақолалар ва фактларни текшириш'
+                    ? 'Валюта, об-ҳаво, фан, тиббиёт ва тарих'
                     : ru
-                    ? 'Проверка фактов и научные источники'
-                    : 'Synthesize verified global sources',
+                    ? 'Курсы, погода, наука, медицина и история'
+                    : 'Rates, weather, science, health & history',
                   onClick: () => {
                     const q = uzL
-                      ? 'Sunʼiy intellekt va yarimoʻtkazgichlar bozoridagi 2026-yilgi asosiy tendensiyalarni faktlar bilan tahlil qilib ber.'
+                      ? 'Bugungi AQSH dollari kursi va Toshkent ob-havosi hamda Oʻzbekiston iqtisodiyotining asosiy koʻrsatkichlari haqida aniq maʼlumot ber.'
                       : uzC
-                      ? 'Сунъий интеллект ва яримўтказгичлар бозоридаги 2026-йилги асосий тенденцияларни фактлар билан таҳлил қилиб бер.'
+                      ? 'Бугунги АҚШ доллари курси ва Тошкент об-ҳавоси ҳамда Ўзбекистон иқтисодиётининг асосий кўрсаткичлари ҳақида аниқ маълумот бер.'
                       : ru
-                      ? 'Проанализируй ключевые тенденции в области ИИ и технологий на 2026 год с фактами.'
-                      : 'Analyze the top AI and semiconductor breakthroughs shaping 2026 with cited sources.';
+                      ? 'Дай актуальный курс доллара, погоду в Ташкенте и ключевые факты об экономике Узбекистана.'
+                      : 'Give me the latest USD/UZS exchange rate, Tashkent weather, and key verified economic facts.';
                     setSelectedAgent('research');
                     onSendMessage(q, useRAG, true, 'research');
                   },
@@ -1172,20 +1367,26 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     onSendMessage(q, useRAG, useWebSearch, 'advisor');
                   },
                 },
-              ].map((card) => {
+              ].map((card, cardIdx) => {
                 const CardIcon = card.icon;
                 return (
                   <button
                     key={card.id}
                     type="button"
                     onClick={card.onClick}
-                    className="ui-card-shell ui-card-interactive text-left p-3.5 bg-[var(--bg-surface)]/80 border border-[var(--border-subtle)] hover:border-[var(--accent)]/50 hover:-translate-y-0.5 transition-all group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
+                    style={{ animationDelay: `${cardIdx * 45}ms` }}
+                    className="animate-umidjon-enter ui-card-shell ui-card-interactive text-left p-3.5 bg-[var(--bg-surface)]/85 border border-[var(--border-subtle)] hover:border-[var(--accent)]/50 hover:-translate-y-0.5 transition-all group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
                   >
-                    <div className="flex items-center gap-2 mb-1.5">
-                      <CardIcon className="w-4 h-4 text-[var(--accent)] shrink-0" />
-                      <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
-                        {card.title}
-                      </span>
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="w-7 h-7 rounded-lg bg-black/[0.04] dark:bg-white/[0.06] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
+                          <CardIcon className="w-3.5 h-3.5 text-[var(--accent)]" />
+                        </div>
+                        <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                          {card.title}
+                        </span>
+                      </div>
+                      <ArrowUpRight className="w-3.5 h-3.5 text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
                     </div>
                     <p className="text-[11px] text-[var(--text-muted)] leading-snug line-clamp-2">
                       {card.desc}
@@ -1212,6 +1413,20 @@ export const ChatView: React.FC<ChatViewProps> = ({
               <span aria-hidden="true">·</span>
               <span>
                 <kbd className="px-1.5 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[10px]">
+                  Ctrl+K
+                </kbd>{' '}
+                {uzL ? 'Tezkor oʻtish' : uzC ? 'Тезкор ўтиш' : ru ? 'Быстрый переход' : 'Quick jump'}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                <kbd className="px-1.5 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[10px]">
+                  Ctrl+B
+                </kbd>{' '}
+                {uzL ? 'Panel' : uzC ? 'Панел' : ru ? 'Панель' : 'Sidebar'}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                <kbd className="px-1.5 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[10px]">
                   Ctrl+Shift+O
                 </kbd>{' '}
                 {uzL ? 'Yangi chat' : uzC ? 'Янги чат' : ru ? 'Новый чат' : 'New chat'}
@@ -1222,7 +1437,15 @@ export const ChatView: React.FC<ChatViewProps> = ({
       ) : (
         <>
           {/* Active Messages Scroll Area */}
-          <div className="relative z-10 flex-1 overflow-y-auto px-4 sm:px-6 py-6 space-y-6">
+          <div
+            ref={messagesContainerRef}
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+              setShowScrollDown(distFromBottom > 140);
+            }}
+            className="relative z-10 flex-1 overflow-y-auto px-4 sm:px-6 py-6 space-y-6"
+          >
             {conversation?.messages.map((msg, idx) => {
               const isUser = msg.role === 'user';
               const isLastAssistant = !isUser && idx === conversation.messages.length - 1;
@@ -1231,7 +1454,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
               if (isUser) {
                 return (
-                  <div key={msg.id} className={`${containerMaxWidth} mx-auto flex flex-col items-end group`}>
+                  <div key={msg.id} className={`${containerMaxWidth} mx-auto flex flex-col items-end group animate-umidjon-enter`}>
                     {msg.attachments && msg.attachments.length > 0 && (
                       <div className="flex flex-wrap justify-end gap-2 mb-2">
                         {msg.attachments.map((att, aIdx) =>
@@ -1297,11 +1520,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         <div className="max-w-[82%] sm:max-w-[75%] rounded-3xl px-5 py-3 bg-[var(--bg-bubble)] text-[var(--text-primary)] text-[15px] leading-relaxed whitespace-pre-wrap select-text">
                           {msg.content}
                         </div>
-                        <div className="opacity-0 group-hover:opacity-100 flex items-center gap-1 mt-1 pr-1 transition-opacity">
+                        <div className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 flex items-center gap-1 mt-1 pr-1 transition-opacity">
                           <button
                             type="button"
                             onClick={() => copyToClipboard(msg.content, msg.id)}
-                            className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded"
+                            className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
                             title={ui.copy}
                           >
                             {copiedMsgId === msg.id ? (
@@ -1317,7 +1540,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                                 setEditingMsgId(msg.id);
                                 setEditContent(msg.content);
                               }}
-                              className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded"
+                              className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
                               title={ui.edit}
                             >
                               <Edit2 className="w-3.5 h-3.5" />
@@ -1334,8 +1557,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
               // Assistant Message (Clean Direct Answer)
               return (
-                <div key={msg.id} className={`${containerMaxWidth} mx-auto w-full flex gap-3.5 items-start`}>
-                  <div className="w-7 h-7 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-center shrink-0 mt-0.5 text-[11px] font-bold text-[var(--text-primary)]">
+                <div key={msg.id} className={`${containerMaxWidth} mx-auto w-full flex gap-3.5 items-start animate-umidjon-enter`}>
+                  <div className="w-7 h-7 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-center shrink-0 mt-0.5 font-display text-[11px] font-bold text-[var(--text-primary)]">
                     U
                   </div>
 
@@ -1461,6 +1684,23 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         {msg.reasoning}
                       </div>
                     )}
+
+                    {/* Follow-up Question Prompts */}
+                    {isLastAssistant && !isStreaming && msg.followups && msg.followups.length > 0 && (
+                      <div className="mt-3 pt-2.5 border-t border-[var(--border-subtle)]/70 flex flex-wrap gap-1.5">
+                        {msg.followups.slice(0, 3).map((q, qIdx) => (
+                          <button
+                            key={qIdx}
+                            type="button"
+                            onClick={() => onSendMessage(q, useRAG, useWebSearch, selectedAgent)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 hover:border-[var(--accent)]/60 text-xs text-[var(--text-primary)] transition-colors text-left"
+                          >
+                            <span className="line-clamp-1">{q}</span>
+                            <ArrowUpRight className="w-3 h-3 text-[var(--text-muted)] shrink-0" />
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -1468,17 +1708,26 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
             {/* Live Streaming Assistant Response */}
             {isStreaming && (
-              <div className={`${containerMaxWidth} mx-auto w-full flex gap-3.5 items-start`}>
-                <div className="w-7 h-7 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-center shrink-0 mt-0.5 text-[11px] font-bold text-[var(--text-primary)]">
+              <div className={`${containerMaxWidth} mx-auto w-full flex gap-3.5 items-start animate-umidjon-enter`}>
+                <div className="w-7 h-7 rounded-lg border border-[var(--accent)]/60 ring-2 ring-[var(--accent)]/20 bg-[var(--bg-surface)] flex items-center justify-center shrink-0 mt-0.5 font-display text-[11px] font-bold text-[var(--text-primary)]">
                   U
                 </div>
 
                 <div className="flex-1 min-w-0 space-y-2.5">
+                  {streamingCitations.length > 0 && (
+                    <CitationsStrip citations={streamingCitations} sourcesLabel={ui.sources} />
+                  )}
+
                   {!streamingContent ? (
                     <div className="space-y-2">
-                      <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] py-1">
-                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)] py-1">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 text-[var(--accent)]" />
                         <span>{localizeStatus(streamingStatus)}</span>
+                        {activeTools.length > 0 && (
+                          <span className="text-[11px] font-mono opacity-80">
+                            · {activeTools[activeTools.length - 1]}
+                          </span>
+                        )}
                       </div>
                       {streamingReasoning && (
                         <div className="p-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] text-[var(--text-muted)] leading-relaxed whitespace-pre-line font-mono max-h-40 overflow-y-auto">
@@ -1487,11 +1736,17 @@ export const ChatView: React.FC<ChatViewProps> = ({
                       )}
                     </div>
                   ) : (
-                    <MarkdownRenderer
-                      content={streamingContent}
-                      onOpenInCodeLab={onOpenInCodeLab}
-                      onOpenArtifact={onOpenArtifact}
-                    />
+                    <>
+                      <MarkdownRenderer
+                        content={streamingContent}
+                        onOpenInCodeLab={onOpenInCodeLab}
+                        onOpenArtifact={onOpenArtifact}
+                      />
+                      <div className="flex items-center gap-2 pt-1 text-[11px] text-[var(--text-muted)]">
+                        <Loader2 className="w-3 h-3 animate-spin text-[var(--accent)] shrink-0" />
+                        <span>{localizeStatus(streamingStatus)}</span>
+                      </div>
+                    </>
                   )}
                 </div>
               </div>
@@ -1499,12 +1754,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
             {/* Inline Stream Error Banner */}
             {streamError && !isStreaming && (
-              <div className={`${containerMaxWidth} mx-auto w-full p-4 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 flex items-start justify-between gap-3 text-xs text-red-800 dark:text-red-200`}>
-                <div className="flex items-start gap-2">
+              <div className={`${containerMaxWidth} mx-auto w-full p-4 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 flex items-start justify-between gap-3 text-xs text-red-800 dark:text-red-200 animate-umidjon-enter`}>
+                <div className="flex items-start gap-2.5">
                   <AlertCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
                   <div>
                     <p className="font-semibold">{ui.failedTitle}</p>
-                    <p className="mt-0.5 opacity-90">{streamError}</p>
+                    <p className="mt-0.5 opacity-90 leading-relaxed">{localizeStreamError(streamError)}</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -1512,7 +1767,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     <button
                       type="button"
                       onClick={onRegenerate}
-                      className="px-2.5 py-1 rounded-lg bg-red-600 text-white font-medium hover:bg-red-500 whitespace-nowrap shrink-0"
+                      className="px-2.5 py-1 rounded-lg bg-red-600 text-white font-medium hover:bg-red-500 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
                     >
                       {ui.retry}
                     </button>
@@ -1521,7 +1776,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     <button
                       type="button"
                       onClick={onDismissError}
-                      className="p-1 hover:bg-black/5 dark:hover:bg-white/10 rounded"
+                      className="p-1 hover:bg-black/5 dark:hover:bg-white/10 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -1533,8 +1788,19 @@ export const ChatView: React.FC<ChatViewProps> = ({
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Bottom Docked Composer */}
+          {/* Bottom Docked Composer + Floating Scroll-to-Bottom Button */}
           <div className="relative z-10 px-4 sm:px-6 pb-4 pt-2 bg-transparent shrink-0">
+            {showScrollDown && (
+              <button
+                type="button"
+                onClick={() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })}
+                className="absolute -top-10 left-1/2 -translate-x-1/2 w-8 h-8 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] shadow-lg flex items-center justify-center hover:border-[var(--accent)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
+                title={uzL ? 'Pastga tushish' : uzC ? 'Пастга тушиш' : ru ? 'Вниз' : 'Scroll to bottom'}
+                aria-label="Scroll to bottom"
+              >
+                <ArrowDown className="w-4 h-4" />
+              </button>
+            )}
             {renderComposer(false)}
             <p className="text-center text-[11px] text-[var(--text-muted)] mt-2">
               {ui.disclaimer}
@@ -1551,7 +1817,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-5 shadow-2xl space-y-4 text-[var(--text-primary)]"
+            className="animate-umidjon-modal-enter w-full max-w-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-5 shadow-2xl space-y-4 text-[var(--text-primary)]"
           >
             <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
               <div className="flex items-center gap-2">
@@ -1631,7 +1897,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
           <button
             type="button"
             onClick={() => setLightboxImage(null)}
-            className="absolute top-4 right-4 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors"
+            className="absolute top-4 right-4 p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors"
             aria-label="Close"
           >
             <X className="w-5 h-5" />
@@ -1641,7 +1907,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             alt="Attachment preview"
             onClick={(e) => e.stopPropagation()}
             referrerPolicy="no-referrer"
-            className="max-w-full max-h-[90vh] rounded-xl shadow-2xl object-contain"
+            className="animate-umidjon-modal-enter max-w-full max-h-[90vh] rounded-xl shadow-2xl object-contain"
           />
         </div>
       )}

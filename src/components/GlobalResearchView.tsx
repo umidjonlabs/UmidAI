@@ -590,7 +590,8 @@ export const GlobalResearchView: React.FC<GlobalResearchViewProps> = ({
               {filteredCitations.map((c, idx) => (
                 <article
                   key={`${c.url}-${idx}`}
-                  className="p-4 ui-card-shell border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--accent)]/40 transition-colors space-y-2"
+                  style={{ animationDelay: `${Math.min(idx, 6) * 35}ms` }}
+                  className="animate-umidjon-enter p-4 ui-card-shell border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--accent)]/40 transition-colors space-y-2"
                 >
                   {/* Unboxed Metadata Line */}
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)] tabular-nums">

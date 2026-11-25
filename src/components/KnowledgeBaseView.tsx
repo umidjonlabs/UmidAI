@@ -109,6 +109,15 @@ export const KnowledgeBaseView: React.FC<KnowledgeBaseViewProps> = ({
     loadDocuments();
   }, []);
 
+  useEffect(() => {
+    if (!showUploadModal) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowUploadModal(false);
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [showUploadModal]);
+
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim() || !newContent.trim()) return;
@@ -168,8 +177,29 @@ export const KnowledgeBaseView: React.FC<KnowledgeBaseViewProps> = ({
     reader.readAsText(file);
   };
 
-  const loadPreset = (type: 'csv' | 'json' | 'paper') => {
-    if (type === 'csv') {
+  const loadPreset = (type: 'csv' | 'json' | 'paper' | 'studio') => {
+    if (type === 'studio') {
+      setNewTitle('studio_knowledge_base.md');
+      setFileType('text/markdown');
+      setNewContent(`[KOMPANIYA]
+Nomi: AI Studiya Pro
+Manzil: Toshkent, Yunusobod, 7-mavze
+Telefon: +998 90 000 00 00
+Email: info@aistudiya.uz
+Ish vaqti: Du-Ju 09:00-20:00, Shan 10:00-18:00
+
+[XIZMATLAR VA NARXLAR]
+Kurs 1: AI asoslari — 500,000 so'm (1 oy)
+Kurs 2: Dasturlash — 800,000 so'm (2 oy)
+Kurs 3: Premium to'plam — 1,500,000 so'm (3 oy)
+
+[KO'P SO'RALADIGAN SAVOLLAR]
+S: Darslar qachon boshlanadi?
+J: Har oyning 1 va 15-sanasida yangi guruhlar ochiladi.
+
+S: Onlayn o'qish mumkinmi?
+J: Ha, barcha kurslar onlayn va oflayn formatda mavjud.`);
+    } else if (type === 'csv') {
       setNewTitle('q3_financial_metrics.csv');
       setFileType('text/csv');
       setNewContent(`Quarter,Region,Revenue_USD,Operating_Cost_USD,Active_Users,Growth_Rate
@@ -272,16 +302,29 @@ Document chunks use cosine similarity ranking: Similarity(A, B) = (A · B) / (||
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t.searchPh}
-              className="w-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg pl-8 pr-16 py-2 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
+              className="w-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg pl-8 pr-20 py-2 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
             />
             {searchQuery && (
-              <button
-                type="submit"
-                disabled={isSearching}
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 px-2.5 py-1 rounded-md bg-[var(--accent)] text-[var(--accent-fg)] text-[10px] font-semibold"
-              >
-                {isSearching ? '...' : t.searchBtn}
-              </button>
+              <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSearchResults([]);
+                  }}
+                  className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] rounded"
+                  aria-label="Clear search"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSearching}
+                  className="px-2.5 py-1 rounded-md bg-[var(--accent)] text-[var(--accent-fg)] text-[10px] font-semibold"
+                >
+                  {isSearching ? '...' : t.searchBtn}
+                </button>
+              </div>
             )}
           </form>
 
@@ -398,7 +441,17 @@ Document chunks use cosine similarity ranking: Similarity(A, B) = (A · B) / (||
         {/* Presets */}
         <div className="p-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]">
           <p className="text-[11px] font-medium text-[var(--text-muted)] mb-2">{t.presets}</p>
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                loadPreset('studio');
+                setShowUploadModal(true);
+              }}
+              className="px-2 py-1.5 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] text-[11px] font-medium hover:border-[var(--accent)]/50 text-center transition-colors truncate"
+            >
+              + {isUzLat ? 'Studiya KB' : isUzCyr ? 'Студия KB' : isRu ? 'Студия KB' : 'Studio KB'}
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -580,8 +633,14 @@ Document chunks use cosine similarity ranking: Similarity(A, B) = (A · B) / (||
 
       {/* Upload Modal */}
       {showUploadModal && (
-        <div className="fixed inset-0 bg-black/55 dark:bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-6 shadow-2xl text-[var(--text-primary)]">
+        <div
+          onClick={() => setShowUploadModal(false)}
+          className="fixed inset-0 bg-black/55 dark:bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="animate-umidjon-modal-enter w-full max-w-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-6 shadow-2xl text-[var(--text-primary)]"
+          >
             <h3 className="font-display text-base font-bold text-[var(--text-primary)] mb-1">{t.modalTitle}</h3>
             <p className="text-xs text-[var(--text-muted)] mb-4">{t.modalHint}</p>
 

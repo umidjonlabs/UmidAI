@@ -196,8 +196,29 @@ async def main():
 asyncio.run(main())`,
   };
 
+  const handleEditorKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      e.preventDefault();
+      handleRun();
+      return;
+    }
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const target = e.currentTarget;
+      const start = target.selectionStart;
+      const end = target.selectionEnd;
+      const next = code.slice(0, start) + '  ' + code.slice(end);
+      setCode(next);
+      requestAnimationFrame(() => {
+        target.selectionStart = target.selectionEnd = start + 2;
+      });
+    }
+  };
+
+  const lineCount = code.split('\n').length;
+
   return (
-    <div className="flex-1 flex flex-col lg:flex-row h-full bg-[var(--bg-canvas)] text-[var(--text-primary)] overflow-hidden">
+    <div className="flex-1 flex flex-col lg:flex-row h-full ui-canvas-ambient text-[var(--text-primary)] overflow-hidden">
       {/* Left: Code Editor */}
       <div className="flex-1 flex flex-col border-b lg:border-b-0 lg:border-r border-[var(--border-subtle)] p-4 sm:p-5 overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pb-3 border-b border-[var(--border-subtle)]">
@@ -269,14 +290,24 @@ asyncio.run(main())`,
           </div>
         </div>
 
-        {/* Code Textarea */}
-        <div className="flex-1 relative rounded-xl bg-[var(--bg-sidebar)] border border-[var(--border-subtle)] p-3.5 overflow-hidden focus-within:border-[var(--accent)]/60">
+        {/* Code Textarea with Gutter */}
+        <div className="flex-1 flex rounded-xl bg-[var(--bg-sidebar)] border border-[var(--border-subtle)] overflow-hidden focus-within:border-[var(--accent)]/60">
+          <div className="py-3.5 px-2.5 bg-black/[0.02] dark:bg-white/[0.02] border-r border-[var(--border-subtle)] select-none text-right font-mono text-[11px] leading-relaxed text-[var(--text-muted)] tabular-nums overflow-hidden shrink-0 min-w-[2.5rem]">
+            {Array.from({ length: lineCount }).map((_, i) => (
+              <div key={i}>{i + 1}</div>
+            ))}
+          </div>
           <textarea
             value={code}
             onChange={(e) => setCode(e.target.value)}
+            onKeyDown={handleEditorKeyDown}
             spellCheck={false}
-            className="w-full h-full bg-transparent text-xs font-mono text-[var(--text-primary)] placeholder-[var(--text-muted)] resize-none focus:outline-none leading-relaxed"
+            className="flex-1 h-full bg-transparent p-3.5 text-xs font-mono text-[var(--text-primary)] placeholder-[var(--text-muted)] resize-none focus:outline-none leading-relaxed"
           />
+        </div>
+        <div className="mt-2 flex items-center justify-between text-[11px] text-[var(--text-muted)] font-mono tabular-nums">
+          <span>{lineCount} lines · {code.length} chars</span>
+          <span>Ctrl+Enter · Run · Tab · Indent</span>
         </div>
       </div>
 
@@ -288,9 +319,23 @@ asyncio.run(main())`,
               <Terminal className="w-4 h-4" />
               <span>{t.consoleTitle}</span>
             </span>
-            {execDurationMs !== null && (
-              <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">{execDurationMs} ms</span>
-            )}
+            <div className="flex items-center gap-2">
+              {execDurationMs !== null && (
+                <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">{execDurationMs} ms</span>
+              )}
+              {output && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOutput('');
+                    setExecDurationMs(null);
+                  }}
+                  className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] underline-offset-2 hover:underline"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="flex-1 p-3.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-primary)] whitespace-pre-wrap overflow-y-auto leading-relaxed">

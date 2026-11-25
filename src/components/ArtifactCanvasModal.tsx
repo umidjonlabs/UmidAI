@@ -15,6 +15,8 @@ import {
   Columns,
   Loader2,
   Send,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { api } from '../services/api';
 
@@ -41,14 +43,13 @@ export const ArtifactCanvasModal: React.FC<ArtifactCanvasModalProps> = ({
   onToggleSplitView,
   language = 'en',
 }) => {
-  if (!artifact) return null;
-
   const [activeTab, setActiveTab] = useState<'preview' | 'code'>('preview');
-  const [editableCode, setEditableCode] = useState(artifact.content);
+  const [editableCode, setEditableCode] = useState(artifact?.content || '');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [executionOutput, setExecutionOutput] = useState<string | null>(null);
   const [isRunning, setIsRunning] = useState(false);
+  const [previewLight, setPreviewLight] = useState(false);
 
   // ChatGPT Canvas AI Refinement bar
   const [refinePrompt, setRefinePrompt] = useState('');
@@ -56,6 +57,7 @@ export const ArtifactCanvasModal: React.FC<ArtifactCanvasModalProps> = ({
   const [refineError, setRefineError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!artifact) return;
     setEditableCode(artifact.content);
     setExecutionOutput(null);
     setRefineError(null);
@@ -64,6 +66,7 @@ export const ArtifactCanvasModal: React.FC<ArtifactCanvasModalProps> = ({
   }, [artifact]);
 
   useEffect(() => {
+    if (!artifact) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (isFullscreen) {
@@ -75,7 +78,9 @@ export const ArtifactCanvasModal: React.FC<ArtifactCanvasModalProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isFullscreen, isSplitView, onClose]);
+  }, [artifact, isFullscreen, isSplitView, onClose]);
+
+  if (!artifact) return null;
 
   const isHtml = ['html', 'htm'].includes(artifact.language.toLowerCase());
   const isSvg = artifact.language.toLowerCase() === 'svg' || editableCode.trim().startsWith('<svg');
@@ -159,13 +164,15 @@ export const ArtifactCanvasModal: React.FC<ArtifactCanvasModalProps> = ({
   };
 
   const generatePreviewDoc = () => {
+    const bg = previewLight ? '#f8fafc' : '#0f172a';
+    const fg = previewLight ? '#0f172a' : '#f8fafc';
     if (isSvg) {
       return `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8" />
   <style>
-    body { margin: 0; padding: 24px; background: #0f172a; display: flex; align-items: center; justify-content: center; min-height: 100vh; color: white; font-family: sans-serif; }
+    body { margin: 0; padding: 24px; background: ${bg}; display: flex; align-items: center; justify-content: center; min-height: 100vh; color: ${fg}; font-family: sans-serif; }
     svg { max-width: 100%; max-height: 85vh; }
   </style>
 </head>
@@ -183,7 +190,7 @@ export const ArtifactCanvasModal: React.FC<ArtifactCanvasModalProps> = ({
   <meta charset="utf-8" />
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
-    body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; padding: 1.5rem; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: ${bg}; color: ${fg}; padding: 1.5rem; }
   </style>
 </head>
 <body>
@@ -218,7 +225,7 @@ export const ArtifactCanvasModal: React.FC<ArtifactCanvasModalProps> = ({
 
   const innerNode = (
     <div
-      className={`bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] flex flex-col overflow-hidden transition-all duration-200 ${
+      className={`animate-umidjon-modal-enter bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] flex flex-col overflow-hidden transition-all duration-200 ${
         isSplitView
           ? 'w-full h-full rounded-none border-l'
           : isFullscreen
@@ -270,6 +277,16 @@ export const ArtifactCanvasModal: React.FC<ArtifactCanvasModalProps> = ({
                 <Code2 className="w-3.5 h-3.5" />
                 <span>Code</span>
               </button>
+              {activeTab === 'preview' && (
+                <button
+                  type="button"
+                  onClick={() => setPreviewLight((p) => !p)}
+                  className="p-1 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
+                  title={previewLight ? 'Dark preview backdrop' : 'Light preview backdrop'}
+                >
+                  {previewLight ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
+                </button>
+              )}
             </div>
           )}
 

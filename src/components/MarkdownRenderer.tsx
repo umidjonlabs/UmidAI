@@ -14,6 +14,13 @@ import {
   Maximize2,
   X,
   Loader2,
+  ArrowUpDown,
+  ChevronUp,
+  ChevronDown,
+  AlertTriangle,
+  Lightbulb,
+  CheckCircle2,
+  Info,
 } from 'lucide-react';
 
 interface MarkdownRendererProps {
@@ -221,7 +228,7 @@ const GeneratedImageCard: React.FC<{
             alt={title}
             referrerPolicy="no-referrer"
             onClick={(e) => e.stopPropagation()}
-            className="max-w-full max-h-[82vh] rounded-2xl shadow-2xl object-contain bg-[#0d0f12]"
+            className="animate-umidjon-modal-enter max-w-full max-h-[82vh] rounded-2xl shadow-2xl object-contain bg-[#0d0f12]"
           />
         </div>
       )}
@@ -241,6 +248,43 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
     navigator.clipboard.writeText(codeText);
     setCopiedCodeIdx(idx);
     setTimeout(() => setCopiedCodeIdx(null), 2000);
+  };
+
+  const handleDownloadCode = (codeText: string, language: string, idx: number) => {
+    const extMap: Record<string, string> = {
+      typescript: 'ts',
+      ts: 'ts',
+      tsx: 'tsx',
+      javascript: 'js',
+      js: 'js',
+      jsx: 'jsx',
+      python: 'py',
+      py: 'py',
+      sql: 'sql',
+      html: 'html',
+      htm: 'html',
+      css: 'css',
+      json: 'json',
+      markdown: 'md',
+      md: 'md',
+      bash: 'sh',
+      sh: 'sh',
+      shell: 'sh',
+      yaml: 'yml',
+      yml: 'yml',
+      svg: 'svg',
+      xml: 'xml',
+      csv: 'csv',
+    };
+    const normLang = (language || 'txt').toLowerCase().trim();
+    const ext = extMap[normLang] || 'txt';
+    const blob = new Blob([codeText], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `umidjonai_snippet_${idx + 1}.${ext}`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const blocks = parseMarkdownBlocks(content);
@@ -336,8 +380,16 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
                   )}
                   <button
                     type="button"
+                    onClick={() => handleDownloadCode(block.content, block.language, idx)}
+                    className="flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-white/10 text-slate-300 hover:text-white text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                    title="Download file"
+                  >
+                    <Download className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => handleCopyCode(block.content, idx)}
-                    className="flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-white/10 text-slate-300 hover:text-white text-[11px] transition-colors"
+                    className="flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-white/10 text-slate-300 hover:text-white text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
                   >
                     {copiedCodeIdx === idx ? (
                       <>
@@ -416,24 +468,80 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
               </ol>
             );
           }
+          const hasTasks = block.items.some((item) => /^\[[ xX]\]\s+/.test(item));
           return (
-            <ul key={idx} className="my-2 space-y-1.5 pl-5 list-disc marker:text-[var(--text-muted)]">
-              {block.items.map((item, itemIdx) => (
-                <li key={itemIdx} className="text-[15px] leading-[1.65] pl-1">
-                  {renderInlineFormatted(item)}
-                </li>
-              ))}
+            <ul
+              key={idx}
+              className={`my-2 space-y-1.5 ${hasTasks ? 'pl-1 list-none' : 'pl-5 list-disc marker:text-[var(--text-muted)]'}`}
+            >
+              {block.items.map((item, itemIdx) => {
+                const taskMatch = item.match(/^\[([ xX])\]\s+([\s\S]+)$/);
+                if (taskMatch) {
+                  const checked = taskMatch[1].toLowerCase() === 'x';
+                  return (
+                    <li key={itemIdx} className="flex items-start gap-2.5 text-[15px] leading-[1.65]">
+                      <span
+                        aria-hidden="true"
+                        className={`mt-1 w-4 h-4 rounded flex items-center justify-center shrink-0 border ${
+                          checked
+                            ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-500'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
+                        }`}
+                      >
+                        {checked && <Check className="w-2.5 h-2.5" />}
+                      </span>
+                      <span className={checked ? 'opacity-80' : ''}>{renderInlineFormatted(taskMatch[2])}</span>
+                    </li>
+                  );
+                }
+                return (
+                  <li key={itemIdx} className="text-[15px] leading-[1.65] pl-1">
+                    {renderInlineFormatted(item)}
+                  </li>
+                );
+              })}
             </ul>
           );
         }
 
         if (block.type === 'blockquote') {
+          const text = block.content.trim();
+          const isWarn = /^(⚠️|!|WARNING:|ESLATMA:|ДИҚҚАТ:|ВНИМАНИЕ:)/i.test(text);
+          const isTip = /^(💡|TIP:|MASLAHAT:|СОВЕТ:)/i.test(text);
+          const isSuccess = /^(✅|✓|SUCCESS:|TAYYOR:|ГОТОВО:)/i.test(text);
+          const isInfo = /^(📌|ℹ️|NOTE:|ESLATMA\b|QAYD:|ПРИМЕЧАНИЕ:)/i.test(text);
+          const CalloutIcon = isWarn
+            ? AlertTriangle
+            : isTip
+            ? Lightbulb
+            : isSuccess
+            ? CheckCircle2
+            : isInfo
+            ? Info
+            : null;
+          const calloutStyle = isWarn
+            ? 'border-amber-500/35 bg-amber-500/[0.07] text-[var(--text-primary)]'
+            : isTip
+            ? 'border-[var(--accent)]/35 bg-[var(--accent)]/[0.06] text-[var(--text-primary)]'
+            : isSuccess
+            ? 'border-emerald-500/35 bg-emerald-500/[0.07] text-[var(--text-primary)]'
+            : isInfo
+            ? 'border-sky-500/35 bg-sky-500/[0.07] text-[var(--text-primary)]'
+            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]';
+          const iconTint = isWarn
+            ? 'text-amber-500'
+            : isTip
+            ? 'text-[var(--accent)]'
+            : isSuccess
+            ? 'text-emerald-500'
+            : 'text-sky-500';
           return (
             <blockquote
               key={idx}
-              className="my-2.5 border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-[var(--text-muted)] text-sm rounded-xl"
+              className={`my-2.5 border px-4 py-2.5 text-sm rounded-xl flex items-start gap-2.5 leading-relaxed ${calloutStyle}`}
             >
-              {renderInlineFormatted(block.content)}
+              {CalloutIcon && <CalloutIcon className={`w-4 h-4 shrink-0 mt-0.5 ${iconTint}`} />}
+              <div className="min-w-0 flex-1">{renderInlineFormatted(block.content)}</div>
             </blockquote>
           );
         }
@@ -459,6 +567,8 @@ interface InteractiveTableChartProps {
 
 const InteractiveTableChart: React.FC<InteractiveTableChartProps> = ({ headers, rows }) => {
   const [mode, setMode] = useState<'table' | 'bar' | 'line'>('table');
+  const [sortCol, setSortCol] = useState<number | null>(null);
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [selectedCol, setSelectedCol] = useState<number>(() => {
     for (let c = 1; c < headers.length; c++) {
       const nums = rows
@@ -468,6 +578,30 @@ const InteractiveTableChart: React.FC<InteractiveTableChartProps> = ({ headers, 
     }
     return 1;
   });
+
+  const handleSort = (colIdx: number) => {
+    if (sortCol !== colIdx) {
+      setSortCol(colIdx);
+      setSortDir('asc');
+    } else if (sortDir === 'asc') {
+      setSortDir('desc');
+    } else {
+      setSortCol(null);
+    }
+  };
+
+  const sortedRows = React.useMemo(() => {
+    if (sortCol === null) return rows;
+    return [...rows].sort((a, b) => {
+      const rawA = (a[sortCol] || '').replace(/\*\*|`|\*|~~/g, '').trim();
+      const rawB = (b[sortCol] || '').replace(/\*\*|`|\*|~~/g, '').trim();
+      const numA = parseFloat(rawA.replace(/[^0-9.-]/g, ''));
+      const numB = parseFloat(rawB.replace(/[^0-9.-]/g, ''));
+      const bothNumeric = !isNaN(numA) && !isNaN(numB) && /^-?[\d,.\s%$€£]+$/.test(rawA) && /^-?[\d,.\s%$€£]+$/.test(rawB);
+      const cmp = bothNumeric ? numA - numB : rawA.localeCompare(rawB);
+      return sortDir === 'asc' ? cmp : -cmp;
+    });
+  }, [rows, sortCol, sortDir]);
 
   const numericColumns = headers
     .map((h, i) => {
@@ -590,15 +724,34 @@ const InteractiveTableChart: React.FC<InteractiveTableChartProps> = ({ headers, 
           <table className="w-full text-left text-xs border-collapse font-sans tabular-nums">
             <thead>
               <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-sidebar)] text-[var(--text-primary)]">
-                {headers.map((h, hIdx) => (
-                  <th key={hIdx} className="p-2.5 font-semibold whitespace-nowrap">
-                    {renderInlineFormatted(h)}
-                  </th>
-                ))}
+                {headers.map((h, hIdx) => {
+                  const isSorted = sortCol === hIdx;
+                  return (
+                    <th key={hIdx} className="p-0 font-semibold whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => handleSort(hIdx)}
+                        className="w-full p-2.5 flex items-center gap-1.5 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] transition-colors text-left group/th"
+                        title="Sort column"
+                      >
+                        <span>{renderInlineFormatted(h)}</span>
+                        {isSorted ? (
+                          sortDir === 'asc' ? (
+                            <ChevronUp className="w-3 h-3 text-[var(--accent)] shrink-0" />
+                          ) : (
+                            <ChevronDown className="w-3 h-3 text-[var(--accent)] shrink-0" />
+                          )
+                        ) : (
+                          <ArrowUpDown className="w-3 h-3 opacity-0 group-hover/th:opacity-45 shrink-0 transition-opacity" />
+                        )}
+                      </button>
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-subtle)] text-[var(--text-primary)]">
-              {rows.map((row, rIdx) => (
+              {sortedRows.map((row, rIdx) => (
                 <tr key={rIdx} className="hover:bg-black/[0.03] dark:hover:bg-white/[0.03] transition-colors">
                   {row.map((cell, cIdx) => (
                     <td key={cIdx} className="p-2.5 whitespace-nowrap">
@@ -627,9 +780,9 @@ const InteractiveTableChart: React.FC<InteractiveTableChartProps> = ({ headers, 
                   </span>
                   <span className="text-[var(--text-primary)] font-semibold">{item.raw}</span>
                 </div>
-                <div className="w-full h-2.5 bg-black/5 dark:bg-white/10 rounded-full overflow-hidden">
+                <div className="w-full h-2.5 bg-black/5 dark:bg-white/10 rounded-sm overflow-hidden">
                   <div
-                    className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
+                    className="h-full rounded-sm bg-[var(--accent)] transition-all duration-300"
                     style={{ width: `${pct}%` }}
                   />
                 </div>
@@ -836,10 +989,10 @@ function renderInlineFormatted(text: string): React.ReactNode {
           href={url}
           target="_blank"
           rel="noopener noreferrer"
-          className={`inline-flex items-center gap-0.5 mx-0.5 font-medium transition-colors ${
+          className={`inline-flex items-center gap-0.5 mx-0.5 font-medium transition-opacity ${
             isCitation
               ? 'text-[var(--text-muted)] underline decoration-[var(--border-subtle)] text-xs font-mono'
-              : 'text-emerald-600 dark:text-emerald-400 hover:underline underline-offset-2'
+              : 'text-[var(--text-primary)] underline decoration-[var(--accent)] decoration-1.5 underline-offset-2 hover:opacity-75'
           }`}
         >
           <span>{label}</span>

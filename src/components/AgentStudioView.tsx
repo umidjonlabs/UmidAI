@@ -213,6 +213,8 @@ export const AgentStudioView: React.FC<AgentStudioViewProps> = ({
         return FileSearch;
       case 'knowledge_search':
         return Database;
+      case 'studio':
+        return Bot;
       case 'data_analysis':
       default:
         return BarChart;

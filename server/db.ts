@@ -1,4 +1,5 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 
 // Define the 16 exact tables requested in Section 14:
@@ -210,8 +211,32 @@ export interface DBData {
   }>;
 }
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
-const DB_FILE = path.join(DATA_DIR, 'nexora_database.json');
+let activeDataDir = path.resolve(process.cwd(), 'data');
+let activeDbFile = path.join(activeDataDir, 'nexora_database.json');
+
+function resolveWritableDbPaths(): { dir: string; file: string } {
+  const candidates = [
+    path.resolve(process.cwd(), 'data'),
+    path.join(os.tmpdir(), 'umidjonai-data'),
+  ];
+  for (const dir of candidates) {
+    try {
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
+      }
+      fs.accessSync(dir, fs.constants.W_OK);
+      return { dir, file: path.join(dir, 'nexora_database.json') };
+    } catch {
+      // try next writable location
+    }
+  }
+  return { dir: activeDataDir, file: activeDbFile };
+}
+
+const resolvedPaths = resolveWritableDbPaths();
+activeDataDir = resolvedPaths.dir;
+activeDbFile = resolvedPaths.file;
+const DB_FILE = activeDbFile;
 
 // Mathematical vector cosine similarity implementation (pgvector equivalent)
 export function cosineSimilarity(vecA: number[], vecB: number[]): number {
@@ -867,17 +892,30 @@ class DatabaseEngine {
   }
 
   private ensureDataDir() {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
+    if (!fs.existsSync(activeDataDir)) {
+      fs.mkdirSync(activeDataDir, { recursive: true });
     }
   }
 
   private saveDirect(data: DBData) {
+    const payload = JSON.stringify(data, null, 2);
     try {
       this.ensureDataDir();
-      fs.writeFileSync(DB_FILE, JSON.stringify(data, null, 2), 'utf-8');
+      const tmpFile = `${activeDbFile}.tmp`;
+      fs.writeFileSync(tmpFile, payload, 'utf-8');
+      fs.renameSync(tmpFile, activeDbFile);
     } catch (e) {
-      console.error('Failed to write database file:', e);
+      const fallbackDir = path.join(os.tmpdir(), 'umidjonai-data');
+      try {
+        if (!fs.existsSync(fallbackDir)) {
+          fs.mkdirSync(fallbackDir, { recursive: true });
+        }
+        activeDataDir = fallbackDir;
+        activeDbFile = path.join(fallbackDir, 'nexora_database.json');
+        fs.writeFileSync(activeDbFile, payload, 'utf-8');
+      } catch (fallbackErr) {
+        console.error('Failed to write database file:', e, fallbackErr);
+      }
     }
   }
 
@@ -900,75 +938,567 @@ class DatabaseEngine {
     return this.data;
   }
 
+  private getSchemaCatalog(): Record<string, Array<{ name: string; type: string; pk?: boolean; fk?: string }>> {
+    return {
+      users: [
+        { name: 'id', type: 'TEXT', pk: true },
+        { name: 'email', type: 'TEXT UNIQUE' },
+        { name: 'username', type: 'TEXT UNIQUE' },
+        { name: 'password_hash', type: 'TEXT' },
+        { name: 'role', type: 'TEXT' },
+        { name: 'created_at', type: 'TIMESTAMPTZ' },
+        { name: 'updated_at', type: 'TIMESTAMPTZ' },
+      ],
+      user_profiles: [
+        { name: 'id', type: 'TEXT', pk: true },
+        { name: 'user_id', type: 'TEXT', fk: 'users.id' },
+        { name: 'display_name', type: 'TEXT' },
+        { name: 'bio', type: 'TEXT' },
+        { name: 'avatar_url', type: 'TEXT' },
+        { name: 'preferences', type: 'JSONB' },
+        { name: 'created_at', type: 'TIMESTAMPTZ' },
+      ],
+      conversations: [
+        { name: 'id', type: 'TEXT', pk: true },
+        { name: 'user_id', type: 'TEXT', fk: 'users.id' },
+        { name: 'title', type: 'TEXT' },
+        { name: 'pinned', type: 'BOOLEAN' },
+        { name: 'model', type: 'TEXT' },
+        { name: 'created_at', type: 'TIMESTAMPTZ' },
+        { name: 'updated_at', type: 'TIMESTAMPTZ' },
+      ],
+      messages: [
+        { name: 'id', type: 'TEXT', pk: true },
+        { name: 'conversation_id', type: 'TEXT', fk: 'conversations.id' },
+        { name: 'role', type: 'TEXT' },
+        { name: 'content', type: 'TEXT' },
+        { name: 'reasoning', type: 'TEXT' },
+        { name: 'thinkingTimeMs', type: 'INTEGER' },
+        { name: 'citations', type: 'JSONB' },
+        { name: 'model', type: 'TEXT' },
+        { name: 'tokens', type: 'INTEGER' },
+        { name: 'created_at', type: 'TIMESTAMPTZ' },
+      ],
+      user_memories: [
+        { name: 'id', type: 'TEXT', pk: true },
+        { name: 'user_id', type: 'TEXT', fk: 'users.id' },
+        { name: 'category', type: 'TEXT' },
+        { name: 'content', type: 'TEXT' },
+        { name: 'importance', type: 'INTEGER' },
+        { name: 'verified', type: 'BOOLEAN' },
+        { name: 'embedding', type: 'VECTOR(64)' },
+        { name: 'created_at', type: 'TIMESTAMPTZ' },
+        { name: 'updated_at', type: 'TIMESTAMPTZ' },
+      ],
+      uploaded_files: [
+        { name: 'id', type: 'TEXT', pk: true },
+        { name: 'user_id', type: 'TEXT', fk: 'users.id' },
+        { name: 'filename', type: 'TEXT' },
+        { name: 'file_type', type: 'TEXT' },
+        { name: 'file_size', type: 'INTEGER' },
+        { name: 'storage_path', type: 'TEXT' },
+        { name: 'created_at', type: 'TIMESTAMPTZ' },
+      ],
+      documents: [
+        { name: 'id', type: 'TEXT', pk: true },
+        { name: 'user_id', type: 'TEXT', fk: 'users.id' },
+        { name: 'file_id', type: 'TEXT', fk: 'uploaded_files.id' },
+        { name: 'title', type: 'TEXT' },
+        { name: 'content', type: 'TEXT' },
+        { name: 'meta_data', type: 'JSONB' },
+        { name: 'created_at', type: 'TIMESTAMPTZ' },
+      ],
+      document_chunks: [
+        { name: 'id', type: 'TEXT', pk: true },
+        { name: 'document_id', type: 'TEXT', fk: 'documents.id' },
+        { name: 'chunk_index', type: 'INTEGER' },
+        { name: 'content', type: 'TEXT' },
+        { name: 'token_count', type: 'INTEGER' },
+        { name: 'created_at', type: 'TIMESTAMPTZ' },
+      ],
+      embeddings: [
+        { name: 'id', type: 'TEXT', pk: true },
+        { name: 'entity_type', type: 'TEXT' },
+        { name: 'entity_id', type: 'TEXT' },
+        { name: 'vector', type: 'VECTOR(64)' },
+        { name: 'dimension', type: 'INTEGER' },
+        { name: 'created_at', type: 'TIMESTAMPTZ' },
+      ],
+      ai_tasks: [
+        { name: 'id', type: 'TEXT', pk: true },
+        { name: 'user_id', type: 'TEXT', fk: 'users.id' },
+        { name: 'title', type: 'TEXT' },
+        { name: 'status', type: 'TEXT' },
+        { name: 'plan', type: 'JSONB' },
+        { name: 'result', type: 'TEXT' },
+        { name: 'created_at', type: 'TIMESTAMPTZ' },
+        { name: 'updated_at', type: 'TIMESTAMPTZ' },
+      ],
+      agent_execution_logs: [
+        { name: 'id', type: 'TEXT', pk: true },
+        { name: 'task_id', type: 'TEXT', fk: 'ai_tasks.id' },
+        { name: 'step_number', type: 'INTEGER' },
+        { name: 'action', type: 'TEXT' },
+        { name: 'input_data', type: 'JSONB' },
+        { name: 'output_data', type: 'JSONB' },
+        { name: 'status', type: 'TEXT' },
+        { name: 'timestamp', type: 'TIMESTAMPTZ' },
+      ],
+      tool_permissions: [
+        { name: 'id', type: 'TEXT', pk: true },
+        { name: 'user_id', type: 'TEXT', fk: 'users.id' },
+        { name: 'tool_name', type: 'TEXT' },
+        { name: 'is_enabled', type: 'BOOLEAN' },
+        { name: 'requires_confirmation', type: 'BOOLEAN' },
+        { name: 'created_at', type: 'TIMESTAMPTZ' },
+      ],
+      user_settings: [
+        { name: 'id', type: 'TEXT', pk: true },
+        { name: 'user_id', type: 'TEXT', fk: 'users.id' },
+        { name: 'theme', type: 'TEXT' },
+        { name: 'language', type: 'TEXT' },
+        { name: 'auto_memory', type: 'BOOLEAN' },
+        { name: 'voice_speed', type: 'REAL' },
+        { name: 'voice_pitch', type: 'REAL' },
+        { name: 'notification_enabled', type: 'BOOLEAN' },
+        { name: 'created_at', type: 'TIMESTAMPTZ' },
+      ],
+      model_configurations: [
+        { name: 'id', type: 'TEXT', pk: true },
+        { name: 'user_id', type: 'TEXT', fk: 'users.id' },
+        { name: 'provider', type: 'TEXT' },
+        { name: 'model_name', type: 'TEXT' },
+        { name: 'thinking_level', type: 'TEXT' },
+        { name: 'system_prompt', type: 'TEXT' },
+        { name: 'max_tokens', type: 'INTEGER' },
+        { name: 'created_at', type: 'TIMESTAMPTZ' },
+      ],
+      usage_statistics: [
+        { name: 'id', type: 'TEXT', pk: true },
+        { name: 'user_id', type: 'TEXT', fk: 'users.id' },
+        { name: 'prompt_tokens', type: 'INTEGER' },
+        { name: 'candidate_tokens', type: 'INTEGER' },
+        { name: 'total_requests', type: 'INTEGER' },
+        { name: 'date', type: 'DATE' },
+      ],
+      authentication_sessions: [
+        { name: 'id', type: 'TEXT', pk: true },
+        { name: 'user_id', type: 'TEXT', fk: 'users.id' },
+        { name: 'session_token', type: 'TEXT' },
+        { name: 'ip_address', type: 'TEXT' },
+        { name: 'expires_at', type: 'TIMESTAMPTZ' },
+        { name: 'created_at', type: 'TIMESTAMPTZ' },
+      ],
+      knowledge_sources: [
+        { name: 'id', type: 'TEXT', pk: true },
+        { name: 'key', type: 'TEXT UNIQUE' },
+        { name: 'name', type: 'TEXT' },
+        { name: 'category', type: 'TEXT' },
+        { name: 'source_type', type: 'TEXT' },
+        { name: 'coverage', type: 'TEXT' },
+        { name: 'endpoint', type: 'TEXT' },
+        { name: 'rate_limit', type: 'TEXT' },
+        { name: 'status', type: 'TEXT' },
+        { name: 'last_verified', type: 'TIMESTAMPTZ' },
+      ],
+      search_history: [
+        { name: 'id', type: 'TEXT', pk: true },
+        { name: 'user_id', type: 'TEXT', fk: 'users.id' },
+        { name: 'query', type: 'TEXT' },
+        { name: 'sources_queried', type: 'JSONB' },
+        { name: 'results_count', type: 'INTEGER' },
+        { name: 'created_at', type: 'TIMESTAMPTZ' },
+      ],
+      audit_logs: [
+        { name: 'id', type: 'TEXT', pk: true },
+        { name: 'user_id', type: 'TEXT', fk: 'users.id' },
+        { name: 'action', type: 'TEXT' },
+        { name: 'resource', type: 'TEXT' },
+        { name: 'ip_address', type: 'TEXT' },
+        { name: 'status', type: 'TEXT' },
+        { name: 'timestamp', type: 'TIMESTAMPTZ' },
+      ],
+    };
+  }
+
   // Schema Inspection
   public getTableStats() {
-    const tables: Record<string, { count: number; columns: string[] }> = {};
+    const schemas = this.getSchemaCatalog();
+    const tables: Record<
+      string,
+      {
+        count: number;
+        columns: string[];
+        schema: Array<{ name: string; type: string; pk?: boolean; fk?: string }>;
+      }
+    > = {};
     for (const [key, rows] of Object.entries(this.data)) {
       const sample = Array.isArray(rows) && rows.length > 0 ? rows[0] : {};
+      const definedSchema = schemas[key] || Object.keys(sample).map((name) => ({ name, type: 'TEXT' }));
+      const columns = definedSchema.length > 0 ? definedSchema.map((c) => c.name) : Object.keys(sample);
       tables[key] = {
         count: Array.isArray(rows) ? rows.length : 0,
-        columns: Object.keys(sample),
+        columns,
+        schema: definedSchema,
       };
     }
     return tables;
   }
 
+  public getStorageStats() {
+    let storageBytes = 0;
+    try {
+      if (fs.existsSync(activeDbFile)) {
+        storageBytes = fs.statSync(activeDbFile).size;
+      } else {
+        storageBytes = Buffer.byteLength(JSON.stringify(this.data), 'utf-8');
+      }
+    } catch {
+      storageBytes = Buffer.byteLength(JSON.stringify(this.data), 'utf-8');
+    }
+
+    const totalRecords = Object.values(this.data).reduce(
+      (acc, rows) => acc + (Array.isArray(rows) ? rows.length : 0),
+      0
+    );
+    const memoryVectors = this.data.user_memories.filter((m) => Array.isArray(m.embedding) && m.embedding.length > 0).length;
+    const vectorsIndexed = this.data.embeddings.length + memoryVectors;
+    const isTmpStorage = activeDataDir.startsWith(os.tmpdir());
+
+    return {
+      total_records: totalRecords,
+      vectors_indexed: vectorsIndexed,
+      storage_bytes: storageBytes,
+      storage_mode: isTmpStorage ? 'Container Ephemeral (/tmp)' : 'Local Persistent JSON',
+    };
+  }
+
+  public searchAllVectors(query: string, topK = 8) {
+    const queryVec = generateLocalEmbedding(query);
+    const results: Array<{
+      id: string;
+      entity_type: 'user_memory' | 'document_chunk';
+      title: string;
+      content: string;
+      score: number;
+      dimension: number;
+      created_at: string;
+    }> = [];
+
+    for (const mem of this.data.user_memories) {
+      const vec = mem.embedding && mem.embedding.length > 0 ? mem.embedding : generateLocalEmbedding(mem.content);
+      const score = cosineSimilarity(queryVec, vec);
+      results.push({
+        id: mem.id,
+        entity_type: 'user_memory',
+        title: `Memory (${mem.category} · importance ${mem.importance}/5)`,
+        content: mem.content,
+        score,
+        dimension: vec.length,
+        created_at: mem.created_at,
+      });
+    }
+
+    for (const chk of this.data.document_chunks) {
+      const emb = this.data.embeddings.find((e) => e.entity_id === chk.id);
+      const vec = emb ? emb.vector : generateLocalEmbedding(chk.content);
+      const doc = this.data.documents.find((d) => d.id === chk.document_id);
+      const score = cosineSimilarity(queryVec, vec);
+      results.push({
+        id: chk.id,
+        entity_type: 'document_chunk',
+        title: doc ? `${doc.title} · Chunk #${chk.chunk_index + 1}` : `Chunk #${chk.chunk_index + 1}`,
+        content: chk.content,
+        score,
+        dimension: vec.length,
+        created_at: chk.created_at,
+      });
+    }
+
+    return results.sort((a, b) => b.score - a.score).slice(0, topK);
+  }
+
+  private evaluateWhere(row: Record<string, any>, whereClause: string): boolean {
+    const orParts = whereClause.split(/\s+OR\s+/i);
+    return orParts.some((orPart) => {
+      const andParts = orPart.split(/\s+AND\s+/i);
+      return andParts.every((condRaw) => {
+        const cond = condRaw.trim();
+        const nullMatch = cond.match(/^([a-zA-Z0-9_]+)\s+IS\s+(NOT\s+)?NULL$/i);
+        if (nullMatch) {
+          const val = row[nullMatch[1]];
+          return nullMatch[2] ? val !== null && val !== undefined : val === null || val === undefined;
+        }
+        const opMatch = cond.match(
+          /^([a-zA-Z0-9_]+)\s*(=|!=|<>|>=|<=|>|<|ILIKE|LIKE)\s*(?:'([^']*)'|"([^"]*)"|([^\s]+))$/i
+        );
+        if (!opMatch) return true;
+        const col = opMatch[1];
+        const op = opMatch[2].toUpperCase();
+        const rawTarget = opMatch[3] ?? opMatch[4] ?? opMatch[5] ?? '';
+        const cellVal = row[col];
+
+        if (op === 'LIKE' || op === 'ILIKE') {
+          const escaped = rawTarget.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.');
+          return new RegExp(`^${escaped}$`, 'i').test(String(cellVal ?? ''));
+        }
+
+        const numCell = Number(cellVal);
+        const numTarget = Number(rawTarget);
+        const cmpNumeric =
+          cellVal !== '' &&
+          cellVal !== null &&
+          cellVal !== undefined &&
+          typeof cellVal !== 'boolean' &&
+          !isNaN(numCell) &&
+          !isNaN(numTarget);
+
+        if (op === '=') {
+          if (rawTarget.toLowerCase() === 'true' || rawTarget.toLowerCase() === 'false') {
+            return String(cellVal).toLowerCase() === rawTarget.toLowerCase();
+          }
+          return cmpNumeric
+            ? numCell === numTarget
+            : String(cellVal ?? '').toLowerCase() === rawTarget.toLowerCase();
+        }
+        if (op === '!=' || op === '<>') {
+          return cmpNumeric
+            ? numCell !== numTarget
+            : String(cellVal ?? '').toLowerCase() !== rawTarget.toLowerCase();
+        }
+        if (op === '>') return cmpNumeric ? numCell > numTarget : String(cellVal ?? '') > rawTarget;
+        if (op === '<') return cmpNumeric ? numCell < numTarget : String(cellVal ?? '') < rawTarget;
+        if (op === '>=') return cmpNumeric ? numCell >= numTarget : String(cellVal ?? '') >= rawTarget;
+        if (op === '<=') return cmpNumeric ? numCell <= numTarget : String(cellVal ?? '') <= rawTarget;
+        return true;
+      });
+    });
+  }
+
   // Generic SQL Query Runner for Database Inspector
-  public runQuery(query: string): { success: boolean; rows?: any[]; error?: string; affected?: number } {
-    const q = query.trim();
+  public runQuery(query: string): {
+    success: boolean;
+    rows?: any[];
+    error?: string;
+    affected?: number;
+    durationMs?: number;
+    command?: string;
+  } {
+    const start = Date.now();
+    const q = query.trim().replace(/;+\s*$/, '');
     const upper = q.toUpperCase();
 
     try {
+      if (upper.startsWith('SHOW TABLES') || upper.startsWith('PRAGMA')) {
+        const stats = this.getTableStats();
+        return {
+          success: true,
+          command: 'SHOW TABLES',
+          rows: Object.entries(stats).map(([table_name, info]) => ({
+            table_name,
+            row_count: info.count,
+            column_count: info.columns.length,
+            columns: info.columns.join(', '),
+          })),
+          durationMs: Date.now() - start,
+        };
+      }
+
+      if (upper.startsWith('DESCRIBE ') || upper.startsWith('DESC ') || upper.startsWith('SHOW COLUMNS FROM ')) {
+        const tblMatch = q.match(/(?:DESCRIBE|DESC|SHOW\s+COLUMNS\s+FROM)\s+([a-zA-Z0-9_]+)/i);
+        if (!tblMatch) return { success: false, error: 'Table name is required for DESCRIBE.' };
+        const tableName = tblMatch[1].toLowerCase();
+        const stats = this.getTableStats();
+        if (!stats[tableName]) return { success: false, error: `Table '${tableName}' does not exist.` };
+        return {
+          success: true,
+          command: 'DESCRIBE',
+          rows: stats[tableName].schema.map((col, idx) => ({
+            ordinal: idx + 1,
+            column_name: col.name,
+            data_type: col.type,
+            constraint: col.pk ? 'PRIMARY KEY' : col.fk ? `FOREIGN KEY -> ${col.fk}` : 'NULLABLE',
+          })),
+          durationMs: Date.now() - start,
+        };
+      }
+
       if (upper.startsWith('SELECT')) {
-        // Simple SQL SELECT parser
-        // e.g., SELECT * FROM users
-        // e.g., SELECT * FROM user_memories WHERE category = 'preference'
-        const fromMatch = q.match(/FROM\s+([a-zA-Z0-9_]+)/i);
-        if (!fromMatch) {
-          return { success: false, error: 'Could not parse table name in FROM clause.' };
+        const selectFromMatch = q.match(
+          /^SELECT\s+([\s\S]+?)\s+FROM\s+([a-zA-Z0-9_]+)(?:\s+WHERE\s+([\s\S]+?))?(?:\s+ORDER\s+BY\s+([a-zA-Z0-9_]+)(?:\s+(ASC|DESC))?)?(?:\s+LIMIT\s+(\d+))?(?:\s+OFFSET\s+(\d+))?$/i
+        );
+        if (!selectFromMatch) {
+          const fallbackFrom = q.match(/FROM\s+([a-zA-Z0-9_]+)/i);
+          if (!fallbackFrom) {
+            return { success: false, error: 'Invalid SELECT syntax. Expected: SELECT * FROM table [WHERE ...] [ORDER BY col ASC|DESC] [LIMIT n].' };
+          }
+          const tbl = fallbackFrom[1].toLowerCase() as keyof DBData;
+          if (!this.data[tbl] || !Array.isArray(this.data[tbl])) {
+            return { success: false, error: `Table '${tbl}' does not exist.` };
+          }
+          return {
+            success: true,
+            command: 'SELECT',
+            rows: [...(this.data[tbl] as any[])],
+            durationMs: Date.now() - start,
+          };
         }
-        const tableName = fromMatch[1].toLowerCase() as keyof DBData;
+
+        const selectColsRaw = selectFromMatch[1].trim();
+        const tableName = selectFromMatch[2].toLowerCase() as keyof DBData;
+        const whereClause = selectFromMatch[3]?.trim();
+        const orderCol = selectFromMatch[4]?.trim();
+        const orderDir = (selectFromMatch[5] || 'ASC').toUpperCase();
+        const limitVal = selectFromMatch[6] ? parseInt(selectFromMatch[6], 10) : null;
+        const offsetVal = selectFromMatch[7] ? parseInt(selectFromMatch[7], 10) : 0;
+
         if (!this.data[tableName] || !Array.isArray(this.data[tableName])) {
           return { success: false, error: `Table '${tableName}' does not exist.` };
         }
 
         let rows = [...(this.data[tableName] as any[])];
-
-        // Basic LIMIT support
-        const limitMatch = q.match(/LIMIT\s+(\d+)/i);
-        if (limitMatch) {
-          const limit = parseInt(limitMatch[1], 10);
-          rows = rows.slice(0, limit);
+        if (whereClause) {
+          rows = rows.filter((r) => this.evaluateWhere(r, whereClause));
         }
 
-        return { success: true, rows };
-      }
+        // COUNT(*) / COUNT(col) aggregation
+        const countMatch = selectColsRaw.match(/^COUNT\(\s*(\*|[a-zA-Z0-9_]+)\s*\)(?:\s+AS\s+([a-zA-Z0-9_]+))?$/i);
+        if (countMatch) {
+          const alias = countMatch[2] || 'count';
+          const count =
+            countMatch[1] === '*'
+              ? rows.length
+              : rows.filter((r) => r[countMatch[1]] !== null && r[countMatch[1]] !== undefined).length;
+          return {
+            success: true,
+            command: 'SELECT COUNT',
+            rows: [{ [alias]: count }],
+            durationMs: Date.now() - start,
+          };
+        }
 
-      if (upper.startsWith('INSERT INTO')) {
-        const match = q.match(/INSERT\s+INTO\s+([a-zA-Z0-9_]+)/i);
-        if (!match) return { success: false, error: 'Invalid INSERT syntax' };
-        const tableName = match[1].toLowerCase() as keyof DBData;
-        if (!this.data[tableName]) return { success: false, error: `Table ${tableName} not found` };
-        return { success: true, affected: 1, rows: [] };
-      }
+        if (orderCol) {
+          rows.sort((a, b) => {
+            const va = a[orderCol];
+            const vb = b[orderCol];
+            if (typeof va === 'number' && typeof vb === 'number') {
+              return orderDir === 'DESC' ? vb - va : va - vb;
+            }
+            const cmp = String(va ?? '').localeCompare(String(vb ?? ''));
+            return orderDir === 'DESC' ? -cmp : cmp;
+          });
+        }
 
-      if (upper.startsWith('PRAGMA') || upper.startsWith('SHOW TABLES')) {
+        if (offsetVal > 0) {
+          rows = rows.slice(offsetVal);
+        }
+        if (limitVal !== null && !isNaN(limitVal)) {
+          rows = rows.slice(0, limitVal);
+        }
+
+        if (selectColsRaw !== '*') {
+          const cols = selectColsRaw.split(',').map((c) => c.trim()).filter(Boolean);
+          rows = rows.map((r) => {
+            const projected: Record<string, any> = {};
+            for (const c of cols) {
+              const aliasMatch = c.match(/^([a-zA-Z0-9_]+)\s+AS\s+([a-zA-Z0-9_]+)$/i);
+              if (aliasMatch) {
+                projected[aliasMatch[2]] = r[aliasMatch[1]];
+              } else {
+                projected[c] = r[c];
+              }
+            }
+            return projected;
+          });
+        }
+
         return {
           success: true,
-          rows: Object.keys(this.data).map((t) => ({
-            table_name: t,
-            row_count: (this.data as any)[t]?.length || 0,
-          })),
+          command: 'SELECT',
+          rows,
+          durationMs: Date.now() - start,
         };
       }
 
+      if (upper.startsWith('UPDATE ')) {
+        const updMatch = q.match(/^UPDATE\s+([a-zA-Z0-9_]+)\s+SET\s+([\s\S]+?)(?:\s+WHERE\s+([\s\S]+))?$/i);
+        if (!updMatch) return { success: false, error: 'Invalid UPDATE syntax. Expected: UPDATE table SET col = \'val\' WHERE ...' };
+        const tableName = updMatch[1].toLowerCase() as keyof DBData;
+        const rows = this.data[tableName];
+        if (!rows || !Array.isArray(rows)) return { success: false, error: `Table '${tableName}' not found.` };
+        const setParts = updMatch[2].split(',').map((s) => s.trim());
+        const whereClause = updMatch[3]?.trim();
+
+        let affected = 0;
+        for (const row of rows as any[]) {
+          if (!whereClause || this.evaluateWhere(row, whereClause)) {
+            for (const part of setParts) {
+              const kv = part.match(/^([a-zA-Z0-9_]+)\s*=\s*(?:'([^']*)'|"([^"]*)"|(.+))$/);
+              if (kv) {
+                const rawVal = kv[2] ?? kv[3] ?? kv[4]?.trim() ?? '';
+                row[kv[1]] =
+                  rawVal === 'true'
+                    ? true
+                    : rawVal === 'false'
+                    ? false
+                    : rawVal !== '' && !isNaN(Number(rawVal)) && kv[2] === undefined && kv[3] === undefined
+                    ? Number(rawVal)
+                    : rawVal;
+              }
+            }
+            if ('updated_at' in row) row.updated_at = new Date().toISOString();
+            affected++;
+          }
+        }
+        if (affected > 0) this.save();
+        return { success: true, command: 'UPDATE', affected, rows: [], durationMs: Date.now() - start };
+      }
+
+      if (upper.startsWith('DELETE FROM ')) {
+        const delMatch = q.match(/^DELETE\s+FROM\s+([a-zA-Z0-9_]+)\s+WHERE\s+([\s\S]+)$/i);
+        if (!delMatch) {
+          return { success: false, error: 'DELETE requires a WHERE clause for safety (e.g., DELETE FROM search_history WHERE id = \'...\').' };
+        }
+        const tableName = delMatch[1].toLowerCase() as keyof DBData;
+        const rows = this.data[tableName];
+        if (!rows || !Array.isArray(rows)) return { success: false, error: `Table '${tableName}' not found.` };
+        const before = rows.length;
+        (this.data as any)[tableName] = (rows as any[]).filter((r) => !this.evaluateWhere(r, delMatch[2]));
+        const affected = before - (this.data[tableName] as any[]).length;
+        if (affected > 0) this.save();
+        return { success: true, command: 'DELETE', affected, rows: [], durationMs: Date.now() - start };
+      }
+
+      if (upper.startsWith('INSERT INTO')) {
+        const match = q.match(/^INSERT\s+INTO\s+([a-zA-Z0-9_]+)\s*\(([^)]+)\)\s*VALUES\s*\(([^)]+)\)$/i);
+        if (!match) {
+          return { success: false, error: 'Expected syntax: INSERT INTO table (col1, col2) VALUES (\'v1\', \'v2\')' };
+        }
+        const tableName = match[1].toLowerCase() as keyof DBData;
+        const target = this.data[tableName];
+        if (!target || !Array.isArray(target)) return { success: false, error: `Table '${tableName}' not found.` };
+        const cols = match[2].split(',').map((c) => c.trim());
+        const vals = match[3].split(',').map((v) => v.trim().replace(/^['"]|['"]$/g, ''));
+        const newRow: Record<string, any> = {
+          id: `row_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          created_at: new Date().toISOString(),
+        };
+        cols.forEach((c, idx) => {
+          const rawVal = vals[idx] ?? '';
+          newRow[c] = rawVal === 'true' ? true : rawVal === 'false' ? false : rawVal !== '' && !isNaN(Number(rawVal)) ? Number(rawVal) : rawVal;
+        });
+        (target as any[]).unshift(newRow);
+        this.save();
+        return { success: true, command: 'INSERT', affected: 1, rows: [newRow], durationMs: Date.now() - start };
+      }
+
       return {
-        success: true,
-        rows: [],
-        affected: 0,
+        success: false,
+        error: 'Unsupported SQL statement. Supported: SELECT, SHOW TABLES, DESCRIBE, INSERT INTO, UPDATE, DELETE FROM.',
+        durationMs: Date.now() - start,
       };
     } catch (err: any) {
-      return { success: false, error: err.message || 'SQL execution failed' };
+      return { success: false, error: err.message || 'SQL execution failed', durationMs: Date.now() - start };
     }
   }
 
@@ -1350,7 +1880,7 @@ class DatabaseEngine {
         provider: 'Google AI Studio',
         model_name: 'gemini-4-hydrogen',
         thinking_level: 'MEDIUM',
-        system_prompt: 'You are UmidjonAi, a world-class personal intelligent assistant connected to 18 global databases.',
+        system_prompt: 'You are UmidjonAi, a universal expert AI assistant across science, technology, coding, finance, law, history, languages, and daily life with rigorous reasoning and fact verification.',
         max_tokens: 8192,
         created_at: new Date().toISOString(),
         ...updates,
